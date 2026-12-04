@@ -25,6 +25,7 @@ const STATION_LOSS_DATA: {
   id: StationId
   code: string
   name: string
+  shortLabel: string
   stopMin: number
   slowMin: number
   totalMin: number
@@ -38,6 +39,7 @@ const STATION_LOSS_DATA: {
     id: 'ST-03',
     code: 'ST-03',
     name: 'Kiểm tra & Siết lực',
+    shortLabel: 'ST-03 · Siết lực',
     stopMin: 1580,
     slowMin: 765,
     totalMin: 2345,
@@ -55,6 +57,7 @@ const STATION_LOSS_DATA: {
     id: 'ST-02',
     code: 'ST-02',
     name: 'Lắp gioăng & Đổi mã',
+    shortLabel: 'ST-02 · Đổi mã',
     stopMin: 940,
     slowMin: 626,
     totalMin: 1566,
@@ -72,6 +75,7 @@ const STATION_LOSS_DATA: {
     id: 'ST-01',
     code: 'ST-01',
     name: 'Cấp phôi & In nhãn',
+    shortLabel: 'ST-01 · Cấp phôi',
     stopMin: 850,
     slowMin: 500,
     totalMin: 1350,
@@ -88,6 +92,7 @@ const STATION_LOSS_DATA: {
     id: 'ST-04',
     code: 'ST-04',
     name: 'Hoàn thiện & Đóng gói',
+    shortLabel: 'ST-04 · Đóng gói',
     stopMin: 690,
     slowMin: 505,
     totalMin: 1195,
@@ -245,7 +250,6 @@ export function Home() {
   const [metricMode, setMetricMode] = useState<LossMetricMode>('total')
   const [activeStageId, setActiveStageId] = useState<string>('MA')
 
-  // State cho Target Sheet chỉnh sửa trực tiếp như Google Sheets
   const [targetRows, setTargetRows] = useState<string[][]>(() => {
     try {
       const saved = localStorage.getItem(TARGET_STORAGE_KEY)
@@ -304,7 +308,7 @@ export function Home() {
     URL.revokeObjectURL(url)
   }
 
-  // Tính toán dữ liệu Pareto động theo chế độ (Tổng / Dừng >=5p / Chạy chậm <5p)
+  // Dữ liệu Pareto động cho biểu đồ cột đứng + đường tích lũy %
   const paretoItems = useMemo(() => {
     const sorted = [...STATION_LOSS_DATA].sort((a, b) => {
       const va = metricMode === 'total' ? a.totalMin : metricMode === 'stop' ? a.stopMin : a.slowMin
@@ -328,6 +332,9 @@ export function Home() {
       }
     })
   }, [metricMode])
+
+  const yMax = metricMode === 'total' ? 2500 : metricMode === 'stop' ? 1800 : 900
+  const yTicks = metricMode === 'total' ? [0, 500, 1000, 1500, 2000, 2500] : metricMode === 'stop' ? [0, 450, 900, 1350, 1800] : [0, 300, 600, 900]
 
   const activeStation = STATION_LOSS_DATA.find((s) => s.id === selectedStation) ?? STATION_LOSS_DATA[0]
   const activeStage = DMAIC_WORKFLOW.find((w) => w.id === activeStageId) ?? DMAIC_WORKFLOW[1]
@@ -366,7 +373,7 @@ export function Home() {
         </Link>
       </section>
 
-      {/* 2. 4 THẺ KPI NỀN TẢNG (CHUẨN XÁC THEO DATA ROOT CAUSE) */}
+      {/* 2. 4 THẺ KPI NỀN TẢNG */}
       <section aria-label="Chỉ số nền tảng Line 3" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
@@ -417,7 +424,7 @@ export function Home() {
         </div>
       </section>
 
-      {/* 3. WORKFLOW DMAIC XUYÊN SUỐT 150 PHÚT (CỐT LÕI ĐIỀU PHỐI DỰ ÁN) */}
+      {/* 3. WORKFLOW DMAIC XUYÊN SUỐT 150 PHÚT */}
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -431,7 +438,6 @@ export function Home() {
           </span>
         </div>
 
-        {/* Thanh 8 chặng DMAIC + M01/M02/M03 */}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
           {DMAIC_WORKFLOW.map((step) => {
             const isSelected = activeStageId === step.id
@@ -463,7 +469,6 @@ export function Home() {
           })}
         </div>
 
-        {/* Chi tiết giai đoạn DMAIC đang chọn */}
         <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 md:grid-cols-12">
           <div className="space-y-1 md:col-span-7">
             <div className="flex items-center gap-2">
@@ -489,22 +494,21 @@ export function Home() {
         </div>
       </section>
 
-      {/* 4. TRỰC QUAN HÓA PARETO TỔN THẤT & PHÂN BỔ 4 TRẠM LINE 3 */}
+      {/* 4. BIỂU ĐỒ PARETO CỘT ĐỨNG + ĐƯỜNG TÍCH LŨY % (CHUẨN KỸ THUẬT) */}
       <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <BarChart3 size={18} className="text-rose-600" />
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Biểu Đồ Pareto Tổn Thất & Truy Vết Điểm Nghẽn 4 Trạm Line 3
+                Biểu Đồ Pareto Tổn Thất Line 3 (26 Ca: 2 Trạm Đầu Chiếm 60,6%)
               </h2>
               <p className="text-xs text-slate-500">
-                Trạm ST-03 và ST-02 chiếm <b>60,6% tổng tổn thất thời gian</b> (3.911 / 6.456 phút) và <b>73,4% lượng Rework</b>.
+                Bấm trực tiếp vào từng cột trạm trên biểu đồ để xem bằng chứng Root Cause bên phải.
               </p>
             </div>
           </div>
 
-          {/* Bộ lọc chuyển đổi chỉ số trực quan */}
           <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
             <button
               type="button"
@@ -519,7 +523,7 @@ export function Home() {
               type="button"
               onClick={() => setMetricMode('stop')}
               className={`rounded-lg px-3 py-1.5 transition ${
-                metricMode === 'stop' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                metricMode === 'stop' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Dừng ≥5p [A] (4.060p)
@@ -528,7 +532,7 @@ export function Home() {
               type="button"
               onClick={() => setMetricMode('slow')}
               className={`rounded-lg px-3 py-1.5 transition ${
-                metricMode === 'slow' ? 'bg-amber-500 text-slate-950' : 'text-slate-600 hover:text-slate-900'
+                metricMode === 'slow' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Chạy chậm &lt;5p [P] (2.396p)
@@ -536,101 +540,217 @@ export function Home() {
           </div>
         </div>
 
-        {/* Lưới 2 cột: Trái là Biểu đồ Pareto + Cột chồng | Phải là Chi tiết Root Cause trạm đang chọn */}
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* Cột trái: Biểu đồ Pareto & Cột chồng */}
-          <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 lg:col-span-7">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
-              <span>BIỂU ĐỒ PARETO THEO TRẠM (BẤM CHỌN TRẠM)</span>
-              <span>TỶ TRỌNG &amp; TÍCH LŨY 80/20</span>
-            </div>
+          {/* Cột trái: Biểu đồ Pareto Cột Đứng Dual-Axis SVG */}
+          <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/40 p-4 lg:col-span-7">
+            <div className="w-full overflow-x-auto">
+              <svg viewBox="0 0 560 310" className="w-full min-w-[460px] select-none">
+                {/* Lưới ngang & Nhãn 2 trục tung */}
+                {yTicks.map((tick) => {
+                  const yPos = 245 - (tick / yMax) * 195
+                  return (
+                    <g key={tick}>
+                      <line x1="58" y1={yPos} x2="495" y2={yPos} stroke="#e2e8f0" strokeDasharray="3 3" />
+                      <text x="50" y={yPos + 4} textAnchor="end" className="fill-slate-500 font-mono text-[10px]">
+                        {tick.toLocaleString('vi-VN')}
+                      </text>
+                    </g>
+                  )
+                })}
 
-            <div className="space-y-3">
-              {paretoItems.map((item) => {
-                const isSelected = selectedStation === item.id
-                const stopPct = (item.stopMin / 2500) * 100
-                const slowPct = (item.slowMin / 2500) * 100
-                const singlePct = (item.value / 2500) * 100
+                {[0, 20, 40, 60, 80, 100].map((pct) => {
+                  const yPos = 245 - (pct / 100) * 195
+                  return (
+                    <text key={pct} x="503" y={yPos + 4} textAnchor="start" className="fill-slate-500 font-mono text-[10px]">
+                      {pct}%
+                    </text>
+                  )
+                })}
 
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSelectedStation(item.id)}
-                    className={`block w-full rounded-xl border p-3 text-left transition ${
-                      isSelected
-                        ? 'border-slate-900 bg-white shadow-xs ring-1 ring-slate-900'
-                        : 'border-slate-200 bg-white/80 hover:border-slate-400'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded px-2 py-0.5 font-mono text-[11px] font-extrabold ${
-                            item.tone === 'danger'
-                              ? 'bg-rose-100 text-rose-700'
-                              : item.tone === 'warning'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {item.code}
-                        </span>
-                        <span className="font-bold text-slate-900">{item.name}</span>
-                      </div>
-                      <div className="flex items-center gap-2 font-mono text-xs">
-                        <span className="font-extrabold text-slate-900">{item.value.toLocaleString('vi-VN')}p</span>
-                        <span className="text-slate-500">({item.share.toFixed(1)}%)</span>
-                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
-                          Σ {item.cumShare.toFixed(0)}%
-                        </span>
-                      </div>
-                    </div>
+                {/* Đường chuẩn Pareto 80% */}
+                <line
+                  x1="58"
+                  y1={245 - 0.8 * 195}
+                  x2="495"
+                  y2={245 - 0.8 * 195}
+                  stroke="#ef4444"
+                  strokeWidth="1"
+                  strokeDasharray="4 4"
+                />
+                <text x="490" y={245 - 0.8 * 195 - 4} textAnchor="end" className="fill-red-600 font-mono text-[9px] font-bold">
+                  Ngưỡng 80%
+                </text>
 
-                    {/* Thanh cột ngang trực quan */}
-                    <div className="mt-2 h-3.5 w-full overflow-hidden rounded-full bg-slate-100 p-0.5">
+                {/* Tiêu đề 2 trục tung */}
+                <text x="16" y="148" transform="rotate(-90 16 148)" textAnchor="middle" className="fill-slate-600 text-[10px] font-bold">
+                  Phút tổn thất
+                </text>
+                <text x="544" y="148" transform="rotate(90 544 148)" textAnchor="middle" className="fill-slate-600 text-[10px] font-bold">
+                  Tích lũy (%)
+                </text>
+
+                {/* Trục tọa độ */}
+                <line x1="58" y1="50" x2="58" y2="245" stroke="#64748b" strokeWidth="1.2" />
+                <line x1="495" y1="50" x2="495" y2="245" stroke="#64748b" strokeWidth="1.2" />
+                <line x1="58" y1="245" x2="495" y2="245" stroke="#64748b" strokeWidth="1.2" />
+
+                {/* Các cột đứng Pareto */}
+                {paretoItems.map((item, idx) => {
+                  const slotW = 437 / paretoItems.length
+                  const barW = 56
+                  const cx = 58 + slotW * idx + slotW / 2
+                  const bx = cx - barW / 2
+
+                  const totalH = (item.value / yMax) * 195
+                  const by = 245 - totalH
+
+                  const stopH = (item.stopMin / yMax) * 195
+                  const slowH = (item.slowMin / yMax) * 195
+
+                  const isSelected = selectedStation === item.id
+                  const isTopVital = idx < 2
+
+                  return (
+                    <g
+                      key={item.id}
+                      onClick={() => setSelectedStation(item.id)}
+                      className="cursor-pointer"
+                    >
                       {metricMode === 'total' ? (
-                        <div className="flex h-full overflow-hidden rounded-full">
-                          <div
-                            style={{ width: `${stopPct}%` }}
-                            className="bg-rose-500 transition-all"
-                            title={`Dừng ≥5p: ${item.stopMin}p`}
+                        <>
+                          {/* Phần dưới: Dừng >= 5p */}
+                          <rect
+                            x={bx}
+                            y={245 - stopH}
+                            width={barW}
+                            height={stopH}
+                            fill={isTopVital ? '#1e293b' : '#94a3b8'}
+                            rx="2"
                           />
-                          <div
-                            style={{ width: `${slowPct}%` }}
-                            className="bg-amber-400 transition-all"
-                            title={`Chạy chậm <5p: ${item.slowMin}p`}
+                          {/* Phần trên: Chạy chậm < 5p */}
+                          <rect
+                            x={bx}
+                            y={245 - stopH - slowH}
+                            width={barW}
+                            height={slowH}
+                            fill={isTopVital ? '#f59e0b' : '#cbd5e1'}
+                            rx="2"
                           />
-                        </div>
+                        </>
                       ) : (
-                        <div
-                          style={{ width: `${singlePct}%` }}
-                          className={`h-full rounded-full transition-all ${
-                            metricMode === 'stop' ? 'bg-rose-500' : 'bg-amber-400'
-                          }`}
+                        <rect
+                          x={bx}
+                          y={by}
+                          width={barW}
+                          height={totalH}
+                          fill={isTopVital ? '#1e293b' : '#94a3b8'}
+                          rx="3"
                         />
                       )}
-                    </div>
-                  </button>
-                )
-              })}
+
+                      {/* Viền highlight khi đang chọn trạm */}
+                      {isSelected && (
+                        <rect
+                          x={bx - 3}
+                          y={by - 3}
+                          width={barW + 6}
+                          height={totalH + 6}
+                          fill="none"
+                          stroke="#0d9488"
+                          strokeWidth="2.2"
+                          rx="5"
+                        />
+                      )}
+
+                      {/* Giá trị phút ngay trên đỉnh cột */}
+                      <text
+                        x={cx}
+                        y={by - 7}
+                        textAnchor="middle"
+                        className="fill-slate-900 font-mono text-[11px] font-extrabold"
+                      >
+                        {item.value.toLocaleString('vi-VN')}
+                      </text>
+
+                      {/* Nhãn trạm dưới trục hoành */}
+                      <text
+                        x={cx}
+                        y="263"
+                        textAnchor="middle"
+                        className={`text-[11px] font-bold ${isSelected ? 'fill-teal-700' : 'fill-slate-800'}`}
+                      >
+                        {item.code}
+                      </text>
+                      <text x={cx} y="277" textAnchor="middle" className="fill-slate-500 text-[10px]">
+                        {item.name}
+                      </text>
+                    </g>
+                  )
+                })}
+
+                {/* Đường tích lũy % Pareto */}
+                <polyline
+                  fill="none"
+                  stroke="#0f172a"
+                  strokeWidth="2"
+                  points={paretoItems
+                    .map((item, idx) => {
+                      const slotW = 437 / paretoItems.length
+                      const cx = 58 + slotW * idx + slotW / 2
+                      const cy = 245 - (item.cumShare / 100) * 195
+                      return `${cx},${cy}`
+                    })
+                    .join(' ')}
+                />
+
+                {/* Các điểm tròn & nhãn % trên đường tích lũy */}
+                {paretoItems.map((item, idx) => {
+                  const slotW = 437 / paretoItems.length
+                  const cx = 58 + slotW * idx + slotW / 2
+                  const cy = 245 - (item.cumShare / 100) * 195
+                  return (
+                    <g key={`pt-${item.id}`} onClick={() => setSelectedStation(item.id)} className="cursor-pointer">
+                      <circle cx={cx} cy={cy} r="4.5" fill="#0f172a" stroke="#ffffff" strokeWidth="1.5" />
+                      <text
+                        x={cx}
+                        y={cy - 9}
+                        textAnchor="middle"
+                        className="fill-indigo-700 font-mono text-[10px] font-extrabold"
+                      >
+                        {item.cumShare.toFixed(0)}%
+                      </text>
+                    </g>
+                  )
+                })}
+              </svg>
             </div>
 
-            {/* Chú thích màu biểu đồ */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-[11px] text-slate-600">
-              <div className="flex items-center gap-4">
+            {/* Chú thích biểu đồ */}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-[11px] text-slate-600">
+              <div className="flex flex-wrap items-center gap-3">
+                {metricMode === 'total' ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-slate-800" /> Dừng ≥5p (Trạm trọng tâm)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-amber-500" /> Chạy chậm &lt;5p
+                    </span>
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-slate-800" /> Nhóm trạm trọng tâm (Vital Few)
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-rose-500" /> Dừng máy ≥5p [A]
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-amber-400" /> Chạy chậm &lt;5p [P]
+                  <span className="h-0.5 w-3 bg-slate-900" /> Đường tích lũy (%)
                 </span>
               </div>
-              <span className="font-semibold text-indigo-700">Đường tích lũy Pareto: ST-03 + ST-02 = 60,6%</span>
+              <span className="font-bold text-teal-700">ST-03 + ST-02 = 60,6% tổng tổn thất</span>
             </div>
           </div>
 
-          {/* Cột phải: Bảng bằng chứng Root Cause của trạm đang chọn */}
+          {/* Cột phải: Bằng chứng Root Cause của trạm đang chọn */}
           <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-900 p-5 text-white lg:col-span-5">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -689,7 +809,7 @@ export function Home() {
         </div>
       </section>
 
-      {/* 5. TARGET SHEET 6 PHÒNG BAN (CHỈNH SỬA TRỰC TIẾP NHƯ GOOGLE SHEETS NGAY TRÊN WEB) */}
+      {/* 5. TARGET SHEET 6 PHÒNG BAN (CHỈNH SỬA TRỰC TIẾP NHƯ GOOGLE SHEETS) */}
       <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
