@@ -10,7 +10,7 @@ import { useMyDepartmentId } from '../documents/hooks'
 import type { Dept } from '../documents/types'
 import { createProject, fetchProjects } from './api'
 
-type DeptKey = 'production' | 'qc' | 'ehs' | 'hr' | 'finance' | 'rnd'
+type DeptKey = 'rnd' | 'production' | 'qc' | 'hr' | 'ehs' | 'finance'
 
 type DataTableBlock = {
   title: string
@@ -26,304 +26,215 @@ type DeptBrief = {
   matchKeywords: string[]
   mission: string
   metrics: { label: string; value: string }[]
-  notes?: string[]
+  guardrails: string[]
   tables: DataTableBlock[]
-  deliverables: string[]
 }
 
 const DEPT_BRIEFS: Record<DeptKey, DeptBrief> = {
-  production: {
-    key: 'production',
-    tabLabel: 'Sản xuất',
-    title: '1. Hồ Sơ Chuyên Môn — Phòng Sản Xuất (Production)',
-    matchKeywords: ['sản xuất', 'production'],
+  rnd: {
+    key: 'rnd',
+    tabLabel: 'Kỹ thuật (KT)',
+    title: '1. Kỹ Thuật Thiết Bị (KT_ThietBi) — Truy vết trạm hỏng & dừng nhiều nhất',
+    matchKeywords: ['nghiên cứu', 'kỹ thuật', 'r&d', 'rd', 'engineering'],
     mission:
-      'Đánh giá năng lực vận hành hiện tại của Dây chuyền 3 và đề xuất kế hoạch nâng sản lượng từ ~10.000 lên 40.000 sản phẩm/tháng trong 90 ngày.',
+      'Chứng minh cụm thiết bị và trạm công đoạn gây dừng máy kỹ thuật lớn nhất (2.650 phút / 72 lần), đề xuất giải pháp cải tiến kỹ thuật và dự toán chi phí để kéo Availability từ 67,5% lên 82%–88%.',
     metrics: [
-      { label: 'Tổng thời gian khảo sát', value: '12.480 phút (26 ca)' },
-      { label: 'OEE trung bình', value: '~48,0%' },
-      { label: 'Tổn thất dừng máy', value: '118 lần · 4.060 phút' },
-      { label: 'Tổn thất tốc độ', value: '2.396 phút' },
+      { label: 'Tổng dừng kỹ thuật', value: '2.650 phút (72 lần)' },
+      { label: 'Điểm nghẽn số 1 (ST-03)', value: '1.220 phút (46,0%)' },
+      { label: 'Điểm nghẽn số 2 (ST-02)', value: '590 phút (10 lần đổi mã)' },
+      { label: 'MTTR trung bình', value: '36,8 phút / lần' },
+    ],
+    guardrails: [
+      'Không đóng khung gói giải pháp sẵn: Kỹ thuật tự do đề xuất phương án cải tiến cảm biến, đồ gá đổi mã hoặc cơ cấu cấp phôi, tự ước tính số phút dừng cắt giảm và báo giá thực tế cho Tài chính thẩm định.',
+      'Mọi thay đổi thiết bị tại ST-02 và ST-03 phải được EHS nghiệm thu khóa an toàn trước khi nâng tốc độ chạy.',
     ],
     tables: [
       {
-        title: 'Bảng 1A: Phân bổ dừng máy theo 4 trạm trên Line 3 (26 ca khảo sát)',
-        headers: ['Trạm', 'Công đoạn', 'Số lần dừng', 'Tổng thời gian', 'Ghi nhận hiện trường'],
+        title: 'Bảng KT_ThietBi: Thống kê sự cố & dừng thiết bị qua 26 ca',
+        headers: ['Trạm', 'Cụm thiết bị chính', 'Sự cố / Hoạt động', 'Số lần', 'Phút dừng', 'MTTR', 'Mốc bất thường & Dữ kiện Root Cause'],
         rows: [
-          ['ST-01', 'Cấp phôi & Định hình', '24 lần', '740 phút', '18 lần dừng vặt < 5 phút do lệch băng dẫn phôi'],
-          ['ST-02', 'Gia công chính xác', '46 lần', '1.680 phút', '18 lần đổi khuôn (1.420p) + 28 lần kẹt cơ khí/quá nhiệt'],
-          ['ST-03', 'Kiểm tra & Cảm biến', '31 lần', '1.090 phút', '22 lần cảm biến quang báo dừng giả cuối ca'],
-          ['ST-04', 'Đóng gói & Xuất xưởng', '17 lần', '550 phút', 'Chờ bán thành phẩm từ trạm trước & thay cuộn tem'],
-        ],
-      },
-      {
-        title: 'Bảng 1B: Nhật ký mẫu quan sát hiện trường (D04 – D25)',
-        headers: ['Mã mẫu', 'Ca làm việc', 'Trạm', 'Thời lượng', 'Nội dung ghi nhận'],
-        rows: [
-          ['D04', 'Ca 1 (Ngày)', 'ST-02', '85 phút', 'Chuyển đổi khuôn mã hàng A sang B, siết 16 bu-lông thủ công'],
-          ['D08', 'Ca 2 (Đêm)', 'ST-01', '32 phút', 'Lệch băng dẫn phôi đầu ca, dừng máy chỉnh cơ khí 4 lần'],
-          ['D12', 'Ca 1 (Ngày)', 'ST-02', '64 phút', 'Quá nhiệt cụm gia công khi chạy liên tục giờ thứ 6'],
-          ['D16', 'Ca 2 (Đêm)', 'ST-03', '45 phút', 'Cảm biến quang báo lỗi giả liên tục, phải vệ sinh thủ công'],
-          ['D21', 'Ca 2 (Đêm)', 'ST-02', '92 phút', 'Đổi khuôn ca đêm thiếu kỹ thuật viên chính, chờ hỗ trợ 30 phút'],
-          ['D25', 'Ca 1 (Ngày)', 'ST-04', '28 phút', 'Gián đoạn đóng gói do thiếu phôi đầu vào từ trạm ST-03'],
+          ['ST-03', 'Cảm biến vị trí & siết lực', 'Cảm biến báo sai (T1)', '18', '1.010p', '56,1p', 'Quá hạn hiệu chuẩn từ 07/08/2026 (>45 ngày); lỗi tăng vọt từ W3'],
+          ['ST-03', 'Cụm truyền động', 'Chờ bảo trì / phụ tùng (T3)', '6', '210p', '35,0p', 'Chốt khóa cửa che cụm truyền động gãy, hở 35 mm (ghi nhận D22)'],
+          ['ST-02', 'Đồ gá 16 bu-lông vặn tay', 'Chuyển đổi mã hàng (C1)', '10', '590p', '59,0p', 'Tăng từ 50p (W1) lên 63–68p (W3) do mòn ren 2 bu-lông & lệch bàn trượt 0,25 mm'],
+          ['ST-01', 'Bộ cấp chi tiết & băng dẫn', 'Kẹt cơ khí / kẹt phôi (T2)', '12', '430p', '35,8p', 'Tăng vọt từ 21/09/2026 khi nạp LOT-B vỏ nhựa mới có 3 via nhẹ'],
+          ['ST-04', 'Cụm đóng gói & dán tem', 'Vệ sinh / khởi động ngắn (O1)', '26', '410p', '15,8p', 'Không hỏng nặng; dừng rải rác vệ sinh đầu in & chỉnh cuộn tem'],
         ],
       },
     ],
-    deliverables: [
-      'Xác định các nguyên nhân làm giảm OEE trên Line 3 và lập A3 trọng tâm.',
-      'Đề xuất lộ trình nâng công suất lên 40.000 sp/tháng theo các mốc M01 – M02 – M03.',
+  },
+  production: {
+    key: 'production',
+    tabLabel: 'Sản xuất (SX)',
+    title: '2. Sản Xuất & Hiệu Suất (SX_HieuSuat) — Phân bổ 6.456 phút tổn thất OEE',
+    matchKeywords: ['sản xuất', 'production'],
+    mission:
+      'Chứng minh trạm gây chậm nhịp vận hành (P = 71,5%) và lập phương án tổ chức ca để nâng OEE từ 48,0% lên cổng 67,0% (Ngày 75) & 77,0% (Ngày 90), đạt ≥ 40.000 SP/tháng.',
+    metrics: [
+      { label: 'OEE hiện tại (26 ca)', value: '48,0% (A:67,5 × P:71,5 × Q:99,4)' },
+      { label: 'Mục tiêu Ngày 75 / 90', value: '≥ 67,0% / ≥ 77,0%' },
+      { label: 'Tổng tổn thất thời gian', value: '6.456 phút (51,7% quỹ giờ)' },
+      { label: 'Định mức sản lượng', value: '800 SP/ca 8h (Cycle 36s)' },
+    ],
+    guardrails: [
+      'Ràng buộc toán học: Với định mức 800 SP/ca (100% OEE), chạy 2 ca/ngày (52 ca) ở OEE 77% chỉ đạt 32.032 SP/tháng → Bắt buộc bố trí thêm ~13 ca bổ sung (hoặc ~23 ca nếu OEE 67%) để đạt ≥ 40.000 SP.',
+      'Tổng tổn thất 6.456 phút phải giảm xuống ≤ 4.100 phút (Ngày 75) và ≤ 2.850 phút (Ngày 90).',
+    ],
+    tables: [
+      {
+        title: 'Bảng SX_HieuSuat: Phân bổ tổn thất theo 4 trạm (12.480 phút kế hoạch)',
+        headers: ['Trạm', 'Nhịp chuẩn', 'Nhịp thực tế', 'Dừng ≥5p [A]', 'Chạy chậm <5p [P]', 'Tổng mất', 'Tỷ trọng', 'Nguyên nhân hiện trường giảm tốc độ'],
+        rows: [
+          ['ST-03', '50 SP/30p', '36–46 SP/30p', '1.580p', '765p', '2.345p', '36,3%', 'Bấm nút xác nhận vị trí thủ công giữa chu kỳ do cảm biến trôi chuẩn'],
+          ['ST-02', '50 SP/30p', '37–43 SP/30p', '940p', '626p', '1.566p', '24,3%', 'Lệch bàn trượt 0,25 mm sau đổi mã & găng tay cỡ M rộng vướng lắp gioăng'],
+          ['ST-01', '50 SP/30p', '39 SP/30p', '850p', '500p', '1.350p', '20,9%', 'Bộ cấp khựng ngắn <2p do vỏ nhựa LOT-B có via nhẹ & ùn ứ xe vật tư'],
+          ['ST-04', '50 SP/30p', '41 SP/30p', '690p', '505p', '1.195p', '18,5%', 'Với tay lên khay cao 1.650 mm (45 lần/h) gây mỏi & chờ phôi từ ST-03'],
+        ],
+      },
+      {
+        title: 'Bảng đối soát khép kín 4.060 phút Dừng ≥5p theo nguồn gốc phòng ban',
+        headers: ['Nguồn gốc dừng ≥5p', 'Phòng phụ trách', 'Số lần', 'Tổng phút dừng', 'Tỷ trọng'],
+        rows: [
+          ['Dừng kỹ thuật, bảo trì & đổi mã (T1, T2, T3, C1, O1)', 'Kỹ thuật (KT)', '72', '2.650 phút', '65,3%'],
+          ['Dừng kiểm tra chất lượng & chờ mẫu đầu (Q1, C2)', 'Chất lượng (QC)', '22', '610 phút', '15,0%'],
+          ['Dừng chờ vật tư / giao ca / mất điện ngắn (M1)', 'Sản xuất (SX)', '19', '470 phút', '11,6%'],
+          ['Dừng chờ nhân sự đứng trạm / hướng dẫn (H1)', 'Nhân sự (HR)', '9', '280 phút', '6,9%'],
+          ['Dừng khẩn cấp xử lý mối nguy điểm kẹp ST-02 (NM-L3-02)', 'An toàn (EHS)', '1', '50 phút', '1,2%'],
+        ],
+      },
     ],
   },
   qc: {
     key: 'qc',
-    tabLabel: 'QA/QC',
-    title: '2. Hồ Sơ Chuyên Môn — Phòng Chất Lượng (QA/QC)',
+    tabLabel: 'Chất lượng (QC)',
+    title: '3. Quản Lý Chất Lượng (QC_ChatLuong) — Truy vết lỗi & ngưỡng ≤ 500 ppm',
     matchKeywords: ['chất lượng', 'qc', 'qa'],
     mission:
-      'Kiểm soát tỷ lệ lỗi sản phẩm khi tăng tốc độ dây chuyền, đảm bảo ngưỡng lỗi khách hàng dưới 500 ppm (< 0,05%) và không để lọt lỗi ra ngoài.',
+      'Chứng minh trạm phát sinh Rework/Scrap lớn nhất, xử lý lỗ hổng lô vỏ nhựa LOT-B và kéo tỷ lệ lỗi lọt tới khách hàng từ 1.100 ppm xuống ≤ 500 ppm.',
     metrics: [
-      { label: 'Mẫu bị từ chối (26 ca)', value: '56 mẫu' },
-      { label: 'Hàng phải làm lại (Rework)', value: '470 sản phẩm' },
-      { label: 'Tỷ lệ lỗi khách hàng', value: '1.100 ppm (Mục tiêu < 500)' },
-      { label: 'Chu kỳ lấy mẫu hiện tại', value: '30 phút / lần' },
+      { label: 'Sản lượng 26 ca', value: '10.040 SP (9.984 đạt)' },
+      { label: 'Làm lại (Rework)', value: '470 SP (4,68%)' },
+      { label: 'Phế phẩm (Scrap)', value: '56 SP (0,56%)' },
+      { label: 'Lỗi lọt khách hàng', value: '1.100 ppm (Mục tiêu ≤ 500)' },
+    ],
+    guardrails: [
+      'Quyền phủ quyết chất lượng: Không thông qua phương án tăng tốc độ chạy máy nếu chưa kéo tỷ lệ lỗi khách hàng xuống ≤ 500 ppm.',
+      'Dữ kiện mở vật tư LOT-B: QC và Kỹ thuật tự do lựa chọn phương án xử lý lô vỏ nhựa LOT-B (khiếu nại trả nhà cung cấp, phân loại đầu vào hay chỉnh cữ cấp phôi ST-01).',
     ],
     tables: [
       {
-        title: 'Bảng 2A: Thống kê phân loại lỗi ghi nhận tại Trạm ST-03 & Phòng Lab',
-        headers: ['Nhóm lỗi', 'Số lượng mẫu', 'Tỷ trọng', 'Thông số kỹ thuật ghi nhận'],
+        title: 'Bảng QC_ChatLuong: Phân bổ hàng làm lại & phế phẩm theo trạm',
+        headers: ['Trạm', 'Công đoạn', 'Rework (SP)', 'Tỷ trọng', 'Scrap (SP)', 'Tỷ trọng', 'Dừng QC (p)', 'Dạng lỗi chính & Dữ kiện mở'],
         rows: [
-          ['Sai lệch kích thước khớp nối', '34 mẫu', '60,7%', 'Vượt dung sai ±0,05 mm sau các lần chuyển đổi mã hàng'],
-          ['Rò rỉ vi mô đường hàn', '22 mẫu', '39,3%', 'Không đạt áp suất thử kín tại Trạm ST-03'],
-          ['Hàng làm lại (Rework)', '470 sản phẩm', '100% đạt sau sửa', 'Phát sinh thêm giờ công kiểm tra & gia công lại'],
-          ['Thiết bị đo độ bền kéo (Lab)', '—', '—', 'Quá hạn hiệu chuẩn định kỳ 40 ngày chưa bảo trì'],
+          ['ST-03', 'Kiểm tra & Siết lực', '230 SP', '48,9%', '25 SP', '44,6%', '360p', 'Lỗi tăng vọt từ W3 trùng cảm biến quá hạn hiệu chuẩn & LOT-B (Q1: 12 lần)'],
+          ['ST-02', 'Lắp gioăng & Đổi mã', '115 SP', '24,5%', '15 SP', '26,8%', '250p', 'Lệch gioăng & sai kích thước khớp nối sau đổi mã; chờ mẫu đầu C2 (10 lần)'],
+          ['ST-01', 'Cấp phôi & In nhãn', '95 SP', '20,2%', '10 SP', '17,9%', '0p', 'Vỏ nhựa LOT-B (nhập 18/09, dùng 21/09) có via nhẹ & nhầm tem nhãn lô (M1)'],
+          ['ST-04', 'Hoàn thiện & Đóng gói', '30 SP', '6,4%', '6 SP', '10,7%', '0p', 'Lỗi ngoại quan & dán tem lệch cuối chuyền'],
         ],
       },
-    ],
-    deliverables: [
-      'Đề xuất phương án kiểm soát chất lượng trên chuyền (In-line QC) khi tăng sản lượng gấp 4 lần.',
-      'Xây dựng quy trình ngăn ngừa lỗi tái diễn sau mỗi lần chuyển đổi khuôn và xác nhận QC độc lập.',
-    ],
-  },
-  ehs: {
-    key: 'ehs',
-    tabLabel: 'An toàn EHS',
-    title: '3. Hồ Sơ Chuyên Môn — Phòng An Toàn & Môi Trường (EHS)',
-    matchKeywords: ['an toàn', 'ehs', 'môi trường'],
-    mission:
-      'Đánh giá các mối nguy ảnh hưởng đến việc mở rộng vận hành Line 3; chọn một vấn đề trọng tâm để lập A3, xác định biện pháp kiểm soát và điều kiện an toàn phải hoàn tất trước khi triển khai.',
-    metrics: [
-      { label: 'Ghi nhận chạy thử (D01–D26)', value: '6 sự kiện Near-Miss' },
-      { label: 'Ngân sách tham chiếu B04', value: '140 triệu đồng' },
-      { label: 'Mặt bàn tham chiếu ST-04', value: '900 mm (Khay 1.650 mm)' },
-      { label: 'Nguyên tắc triển khai', value: 'Hoàn tất an toàn trước vận hành' },
-    ],
-    notes: [
-      'Thứ tự ưu tiên và khả năng phân kỳ do kết quả đánh giá rủi ro quyết định, không mặc định hạng mục nào luôn có thể hoãn.',
-      'Các thay đổi đồ gá/cảm biến trong gói Engineering A/B không được tính trùng với chi phí biện pháp an toàn E1–E5.',
-    ],
-    tables: [
-      {
-        title: 'Bảng 3A: Các ghi nhận EHS trong kỳ chạy thử (Mẫu 26 ca D01–D26)',
-        subtitle: 'Phân loại ban đầu giúp xác định hướng đánh giá; chưa thay thế kết luận điều tra chính thức.',
-        headers: ['Mã / Ca', 'Trạm', 'Phân loại sơ bộ', 'Hiện tượng và trạng thái cần xác minh'],
-        rows: [
-          ['NM-L3-01 · D04', 'ST-02', 'Điều kiện bảo hộ', 'Găng tay cỡ M rộng; chưa có xác nhận đã chọn được kích cỡ phù hợp.'],
-          ['NM-L3-02 · D10', 'ST-02', 'Tình huống nguy hiểm khi xử lý kẹt', 'Người thao tác tiếp cận vùng có nguy cơ kẹp; đã dừng để xử lý mối nguy. Cần xác minh mức độ suýt gây tai nạn và biện pháp kiểm soát sau dừng.'],
-          ['NM-L3-03 · D13', 'ST-04', 'Điều kiện công thái học', 'Người thao tác phải với lên khay cao; chưa có kết quả đo tầm với thực tế.'],
-          ['NM-L3-04 · D17', 'ST-01', 'Điều kiện bố trí vật tư', 'Xe cấp vật tư nằm ngoài vị trí đánh dấu; chưa có đánh giá tác động đến lối đi.'],
-          ['NM-L3-05 · D22', 'ST-03', 'Điều kiện che chắn thiết bị', 'Cửa che cụm truyền động không khép kín; chưa có bằng chứng xác nhận đã kiểm tra và nghiệm thu biện pháp khắc phục.'],
-          ['NM-L3-06 · D25', 'ST-02', 'Bảo hộ và thao tác', 'Găng tay làm giảm độ linh hoạt khi lắp gioăng; chưa xác định nguyên nhân và giải pháp phù hợp.'],
-        ],
-      },
-      {
-        title: 'Bảng 3B: Các dữ kiện giúp kiểm tra biện pháp kiểm soát',
-        headers: ['Vị trí / Nguồn', 'Thông tin hiện có', 'Cần xác minh'],
-        rows: [
-          ['ST-02 · D10', 'Có ghi nhận tạm dừng khi phát hiện nguy cơ tiếp cận điểm kẹp trong lúc xử lý kẹt.', 'Quy trình xử lý kẹt, trạng thái cô lập năng lượng, chức năng che chắn và năng lực người được phép can thiệp.'],
-          ['ST-03 · D22', 'Cửa che bộ truyền động không đóng kín; hồ sơ chưa có kết quả nghiệm thu sửa chữa.', 'Tình trạng cơ cấu bảo vệ và quyết định cho phép vận hành; không gắn sự kiện này với dừng tại ST-02 chỉ vì cùng ngày.'],
-          ['ST-04 · D13', 'Thông số bố trí tham chiếu: mặt bàn cao 900 mm, mép trên khay linh kiện cao 1.650 mm so với sàn.', 'Đo tầm với, tư thế thực tế và mức phù hợp với nhiều người sử dụng; chưa được kết luận nguyên nhân.'],
-        ],
-      },
-      {
-        title: 'Bảng 3C: Dự toán EHS và các lựa chọn phân kỳ (Gói tham chiếu B04 — 140 triệu đồng)',
-        subtitle: 'Cơ cấu dự toán bổ sung cho hoạt động mô phỏng; không cộng thêm 140 triệu vào tổng ngân sách chung.',
-        headers: ['Hạng mục dự toán', 'Chi phí (Triệu đồng)', 'Nội dung dự kiến / Điều kiện đánh giá'],
-        rows: [
-          ['E1. Kiểm soát điểm kẹp và che chắn máy', '55', 'Khảo sát, cải tạo bảo vệ tại khu vực có nguy cơ; xác nhận hiệu lực trước khi cho vận hành tương ứng.'],
-          ['E2. Phương tiện xử lý kẹt an toàn', '25', 'Dụng cụ hỗ trợ và điều kiện kiểm soát năng lượng khi can thiệp; phối hợp Engineering/Sản xuất.'],
-          ['E3. Cải thiện bố trí và tầm với', '30', 'Điều chỉnh vị trí khay/trạm sau khảo sát công thái học; có thể xem xét thực hiện theo giai đoạn nếu kiểm soát tạm thời đủ an toàn.'],
-          ['E4. Trang bị bảo hộ phù hợp', '20', 'Khảo sát kích cỡ, thử tính phù hợp thao tác và cấp trang bị cho các vị trí liên quan.'],
-          ['E5. Đánh giá, xác nhận kiểm soát an toàn', '10', 'Đánh giá hiện trường, rà soát hướng dẫn xử lý sự cố và xác nhận năng lực theo nhiệm vụ; không trùng đào tạo ca 2 trong ngân sách Nhân sự.'],
-          ['TỔNG CỘNG', '140', 'Chi phí mô phỏng trong gói B04; không cộng thêm 140 triệu vào tổng ngân sách chung.'],
-        ],
-      },
-      {
-        title: 'Bảng 3D: Thông tin EHS cần phối hợp xác nhận liên phòng',
-        headers: ['Phòng', 'Thông tin EHS cần nhận hoặc xác nhận'],
-        rows: [
-          ['Sản xuất', 'Cách xử lý kẹt, trạng thái máy khi can thiệp, lối đi/vị trí vật tư và kế hoạch mở rộng ca.'],
-          ['Engineering', 'Cấu tạo che chắn, cơ chế bảo vệ, thông số trạm ST-04 và tính khả thi của điều chỉnh thiết bị.'],
-          ['Nhân sự / QA/QC', 'Năng lực xử lý sự cố, mức phù hợp PPE; tác động của thay đổi thao tác đến kiểm soát chất lượng.'],
-          ['Tài chính', 'Giá dự toán, giới hạn ngân sách, hạng mục có thể phân kỳ nếu được EHS xác nhận đủ kiểm soát.'],
-        ],
-      },
-    ],
-    deliverables: [
-      'Trước M01: Nêu vấn đề ưu tiên, bằng chứng ban đầu và ít nhất một điểm đã đối chiếu với phòng khác.',
-      'Trước M02: Hoàn thiện A3 (giả thuyết nguyên nhân, phương án kiểm soát, kiểm chứng hiệu lực, chi phí và điều kiện phối hợp).',
-      'Trước M03: Đề xuất hạng mục cần hoàn tất trước vận hành, phương án phân kỳ ngân sách và trách nhiệm xác nhận.',
     ],
   },
   hr: {
     key: 'hr',
-    tabLabel: 'Nhân sự HR',
-    title: '4. Hồ Sơ Chuyên Môn — Phòng Nhân Sự (HR)',
+    tabLabel: 'Nhân sự (HR)',
+    title: '4. Quản Trị Nhân Sự (HR_NhanSu) — Định biên Ca 2 & sát hạch trước Ngày 56',
     matchKeywords: ['nhân sự', 'hr'],
     mission:
-      'Đề xuất phương án chuẩn bị nhân lực cho việc mở rộng Line 3: đủ số người, đúng năng lực theo vị trí, đáp ứng thời điểm vận hành và điều kiện tham gia thực tế.',
+      'Đảm bảo đủ định biên 32 CN + 5 QC cho Ca 2 mở rộng, giải quyết khoảng thiếu 3 CN + 1 QC tại dự báo Ngày 56 và tháo gỡ nút thắt lịch đào tạo ca tối.',
     metrics: [
-      { label: 'Ca 1 hiện hữu', value: 'Định biên 30 CN (16–19 độc lập)' },
-      { label: 'Ca 2 cần bổ sung', value: '32 CN & 5 QC' },
-      { label: 'Dự báo ngày 56', value: '29 CN & 4 QC (Thiếu 3 CN + 1 QC)' },
-      { label: 'Khung giờ đào tạo / Ca 2', value: '17:00–21:00 / Hết ca 22:00' },
+      { label: 'Ca 1 hiện hữu', value: '30 CN (16–19 độc lập)' },
+      { label: 'Định biên Ca 2', value: '32 CN + 5 QC (3 kíp)' },
+      { label: 'Dự báo Ngày 56', value: 'Thiếu 3 CN + 1 QC' },
+      { label: 'Thực hành máy W3–W5', value: 'Giảm còn 1 giờ / tuần' },
     ],
-    notes: [
-      'Đối chiếu số lượng: 4 vị trí công nhân ban đầu bị ảnh hưởng − 1 vị trí có người thay thế = 3 công nhân còn thiếu; cùng 1 vị trí QC chưa đạt → đúng mức thiếu 3 + 1.',
-      'Tách rõ 3 vấn đề khi rà soát: (1) năng lực thực hiện công việc; (2) cơ hội tiếp cận đào tạo/đánh giá; (3) khả năng tham gia lịch ca được xác minh với chính người liên quan. Không suy luận từ giới tính hay tình trạng gia đình.',
+    guardrails: [
+      'Khớp định biên vận hành: 32 CN Ca 2 = 10 người/kíp đứng chuyền × 3 kíp luân phiên + 2 người dự phòng/điều phối (khớp đơn giá 10 người/kíp bên Tài chính).',
+      'Không được tự coi dự báo Ngày 56 là kết quả đã xảy ra; mọi hồ sơ NS-01..NS-05 phải có kế hoạch đào tạo bù và sát hạch thực hành độc lập.',
     ],
     tables: [
       {
-        title: 'Bảng 4A: Nhu cầu và mức độ sẵn sàng nhân lực theo phạm vi ca',
-        headers: ['Phạm vi', 'Thông tin đã được cung cấp'],
+        title: 'Bảng HR_NhanSu: Phân bổ nhân sự & 5 hồ sơ trọng điểm (NS-01 – NS-05)',
+        headers: ['Phạm vi / Mã', 'Vị trí & Trạm', 'Định biên', 'Dự báo N56', 'Thiếu hụt', 'Trạng thái & Điểm nghẽn cần xử lý'],
         rows: [
-          ['Ca 1 hiện hữu', 'Định biên tham chiếu 30 công nhân. Trong ngày vận hành thông thường, 16–19 người được ghi nhận làm việc độc lập; mức độ bao phủ kỹ năng theo trạm chưa rõ. Số QC ca 1 chưa xác nhận.'],
-          ['Ca 2 cần bổ sung', 'Nhu cầu: 32 công nhân và 5 nhân viên kiểm tra chất lượng (QC).'],
-          ['Dự báo ngày 56', 'Dự kiến có 29 công nhân và 4 QC đủ chuẩn → thiếu 3 công nhân và 1 QC.'],
-          ['Ca ngoài lịch chuẩn', 'Chưa có kíp, danh sách người và lịch phân công được xác nhận; không mặc định có thể sử dụng nhân lực ca 2 cho các ca này.'],
-        ],
-      },
-      {
-        title: 'Bảng 4B: Năm hồ sơ nhân sự cần rà soát (NS-01 – NS-05)',
-        subtitle: 'Tình trạng dưới đây là dữ liệu mô phỏng bổ sung, chưa phải kết luận về nguyên nhân.',
-        headers: ['Mã / Vị trí', 'Trạng thái tại mốc rà soát', 'Thông tin cần xác minh'],
-        rows: [
-          ['NS-01 · CN, ST-01', 'Đã học nội dung cơ bản; chưa hoàn thành đánh giá thao tác độc lập.', 'Lịch đánh giá lại; người hướng dẫn và điều kiện thực hành.'],
-          ['NS-02 · CN, ST-02', 'Chưa hoàn thành buổi thực hành theo lịch 17:00–21:00; lý do tham gia chưa được xác nhận trực tiếp.', 'Thời gian có thể tham gia; phương án đào tạo thay thế.'],
-          ['NS-03 · CN, ST-03', 'Đã dự đánh giá nhưng chưa đạt phần xử lý bất thường tại trạm.', 'Nội dung thiếu, cơ hội bổ sung và thời gian đánh giá lại.'],
-          ['NS-04 · CN, ST-04', 'Ứng viên kế hoạch ban đầu không tiếp tục; đã có người thay thế đạt chuẩn trước ngày 56.', 'Xác nhận hồ sơ người thay thế để tránh tính thiếu trùng.'],
-          ['NS-05 · QC, ST-03', 'Đã hoàn thành nội dung lý thuyết; chưa được xác nhận thực hiện kiểm tra độc lập.', 'Tiêu chuẩn QC, bài đánh giá thực hành và người có thẩm quyền xác nhận.'],
-        ],
-      },
-      {
-        title: 'Bảng 4C: Những thông tin HR cần chủ động trao đổi liên phòng',
-        headers: ['Phòng liên quan', 'Cần hỏi / đối chiếu'],
-        rows: [
-          ['Sản xuất', '32 công nhân được phân bổ theo vị trí/trạm thế nào? Thời điểm cần người? Phương án ca bổ sung yêu cầu bao nhiêu lượt phân công?'],
-          ['Chất lượng (QA/QC)', 'Tiêu chí và thẩm quyền xác nhận QC làm việc độc lập là gì? Vị trí QC còn thiếu cần năng lực cụ thể nào?'],
-          ['Kỹ thuật (Engineering)', 'Các thay đổi máy, đồ gá hoặc phương pháp vận hành có làm phát sinh yêu cầu đào tạo/đánh giá lại không?'],
-          ['EHS', 'Yêu cầu đối với làm việc ca tối, thời gian nghỉ, điều kiện đi lại và các rủi ro của vị trí có được đánh giá chưa?'],
-          ['Tài chính', 'Ngân sách đào tạo và hỗ trợ di chuyển hiện là bao nhiêu? Phần nào chịu tác động khi thay đổi lịch hoặc tăng số ca?'],
+          ['Ca 1 hiện hữu', 'Công nhân (ST-01..04)', '30 CN', '16–19 độc lập', '11–14 CN', 'Thiếu bao phủ đa kỹ năng; dừng H1 chờ người tại ST-04 mất 280p (9 lần)'],
+          ['Ca 2 mở rộng', '3 kíp luân phiên + QC', '32 CN + 5 QC', '29 CN + 4 QC', '3 CN + 1 QC', 'Lịch học 17:00–21:00 trùng tăng ca; Ca 2 hết lúc 22:00 thiếu xe đưa đón'],
+          ['NS-01', 'CN · ST-01', '1', '0', '1', 'Đã học lý thuyết cơ bản; chưa hoàn thành bài đánh giá thao tác độc lập'],
+          ['NS-02', 'CN · ST-02', '1', '0', '1', 'Vắng buổi thực hành 17:00–21:00; cần xác minh trực tiếp điều kiện tham gia'],
+          ['NS-03', 'CN · ST-03', '1', '0', '1', 'Đã dự đánh giá nhưng trượt phần xử lý bất thường / cảm biến tại ST-03'],
+          ['NS-04', 'CN · ST-04', '1', '1', '0', 'Ứng viên cũ nghỉ, người thay thế đã đạt chuẩn trước Ngày 56'],
+          ['NS-05', 'QC · ST-03', '1', '0', '1', 'Đã xong lý thuyết QC; chưa có bài đánh giá thực hành độc lập tại trạm'],
         ],
       },
     ],
-    deliverables: [
-      'Trước M01: Một phát hiện có bằng chứng, mức ảnh hưởng và ít nhất một thông tin được yêu cầu xác minh từ phòng khác.',
-      'Trước M02: A3 trình bày hiện trạng, mục tiêu, giả thuyết nguyên nhân, lựa chọn biện pháp, kế hoạch thực hiện và cách kiểm chứng.',
-      'Trước M03: Phương án bù thiếu nhân lực (phân biệt nhân sự sẵn sàng cho ca 2 với ca bổ sung) và kế hoạch ca đã cập nhật; thông tin chưa xác nhận ghi rõ "Cần xác minh".',
+  },
+  ehs: {
+    key: 'ehs',
+    tabLabel: 'An toàn (EHS)',
+    title: '5. An Toàn & Môi Trường (EHS_AnToan) — 6 vụ Near-Miss & quyền phủ quyết',
+    matchKeywords: ['an toàn', 'ehs', 'môi trường'],
+    mission:
+      'Kiểm soát triệt để 6 sự cố Near-Miss (NM-L3-01 đến NM-L3-06) tác động trực tiếp đến A%, P%, Q% và nghiệm thu điều kiện an toàn trước khi nâng công suất.',
+    metrics: [
+      { label: 'Sự kiện chạy thử', value: '6 vụ Near-Miss (D04–D25)' },
+      { label: 'Trọng tâm rủi ro', value: 'Trạm ST-02 (3/6 vụ)' },
+      { label: 'Ngân sách EHS bắt buộc', value: '140 triệu đồng' },
+      { label: 'Cơ chế kiểm soát', value: 'Phủ quyết trước vận hành' },
+    ],
+    guardrails: [
+      'Quyền phủ quyết EHS: Tuyệt đối không cho phép tăng nhịp chuyền hoặc chạy ca bổ sung nếu 6 điểm Near-Miss (đặc biệt khe kẹp ST-02 và khóa cửa ST-03) chưa được nghiệm thu hiện trường.',
+      'Khoản 140 triệu đồng của EHS nằm trong nhóm 630 triệu bắt buộc, không được cắt giảm để bù sang hạng mục khác.',
+    ],
+    tables: [
+      {
+        title: 'Bảng EHS_AnToan: Danh mục 6 sự cố Near-Miss & tác động trực tiếp tới OEE',
+        headers: ['Mã sự cố', 'Ca', 'Trạm', 'Phân loại mối nguy', 'Hiện tượng & Thông số đo đạc', 'Tác động OEE & Điều kiện bắt buộc'],
+        rows: [
+          ['NM-L3-01', 'D04', 'ST-02', 'Trang bị bảo hộ (PPE)', 'Găng tay cỡ M rộng thừa 12–18 mm ở đầu ngón', 'Giảm linh hoạt lắp gioăng → chậm nhịp ST-02 (P%) & lệch gioăng (Q%)'],
+          ['NM-L3-02', 'D10', 'ST-02', 'Điểm kẹp & Xử lý kẹt', 'Đưa tay vào khe kẹp 25 mm chưa ngắt khí nén', 'Dừng khẩn cấp 50 phút xử lý mối nguy → giảm trực tiếp A%'],
+          ['NM-L3-03', 'D13', 'ST-04', 'Công thái học', 'Mặt bàn 900 mm, mép khay cao 1.650 mm; với tay 45 lần/h', 'Mỏi cơ vai/tay cuối ca → giảm tốc độ đóng gói ST-04 (chạy chậm 505p)'],
+          ['NM-L3-04', 'D17', 'ST-01', 'Bố trí & Lối đi', '3 xe cấp vật tư đỗ ngoài vạch kẻ, lấn lối đi 0,8 m', 'Ùn tắc cấp phôi (P%) & nhầm lẫn tem nhãn giữa các lô tại ST-01 (Q%)'],
+          ['NM-L3-05', 'D22', 'ST-03', 'Che chắn cơ khí', 'Chốt khóa cửa che cụm truyền động gãy, hở 35 mm', 'Khóa máy chờ sửa bảo vệ cơ khí (T3) trước khi cho phép vận hành (A%)'],
+          ['NM-L3-06', 'D25', 'ST-02', 'Bảo hộ & Thao tác', 'Găng tay vướng khi lắp gioăng cao su', 'Bắt buộc cấp PPE đúng cỡ & nghiệm thu trước tăng ca'],
+        ],
+      },
     ],
   },
   finance: {
     key: 'finance',
-    tabLabel: 'Tài chính',
-    title: '5. Hồ Sơ Chuyên Môn — Phòng Tài Chính (Finance)',
+    tabLabel: 'Tài chính (TC)',
+    title: '6. Tài Chính Dự Án (TC_ChiPhi) — Thiệt hại 26 ca & Cơ cấu Pool 1.710 triệu',
     matchKeywords: ['tài chính', 'kế toán', 'finance'],
     mission:
-      'Thẩm định và đề xuất cách phân bổ nguồn lực cho kế hoạch mở rộng Line 3 trong 90 ngày; cân đối chi phí, tiến độ, hiệu quả dự kiến và các điều kiện về chất lượng, an toàn, lao động.',
+      'Thẩm định chi phí tổn thất thực tế 26 ca, khóa chặt 630 triệu bắt buộc + 93,4 triệu tăng ca và điều phối ngân sách khả dụng 986,6 triệu đồng cho các sáng kiến tăng OEE.',
     metrics: [
-      { label: 'Hạn mức 90 ngày', value: '1.710 triệu đồng' },
-      { label: 'Danh mục chọn gói A', value: '1.680 triệu đồng' },
-      { label: 'Danh mục chọn gói B', value: '1.580 triệu đồng' },
-      { label: 'Mô hình B06 (n ≤ 16 ca)', value: '0 (n=0) | 55 + 12,5×n tr' },
+      { label: 'Trần Pool 90 ngày', value: '1.710 triệu đồng' },
+      { label: '6 khoản bắt buộc', value: '630 triệu (36,8%)' },
+      { label: 'Quỹ tăng ca 1 tháng', value: '93,4 triệu (104h máy)' },
+      { label: 'Pool khả dụng tự do', value: '986,6 triệu (57,7%)' },
     ],
-    notes: [
-      'A và B là hai lựa chọn thay thế nhau. B07 và B09 không nằm trong giá gói kỹ thuật. B09 chỉ được xem xét hoãn khi Engineering xác nhận rủi ro phù hợp. Khoản B06 chưa chứng minh có đủ kíp vận hành.',
-      'Nguyên tắc: Không cắt bỏ biện pháp an toàn, chất lượng hoặc điều kiện lao động bắt buộc để cân đối ngân sách. Chi phí nằm trong hạn mức chưa đồng nghĩa dự án đủ điều kiện triển khai hay đạt mục tiêu sản lượng.',
+    guardrails: [
+      'Ràng buộc trần ngân sách: Tổng chi phí toàn bộ sáng kiến cải tiến + chi phí chạy các ca bổ sung tháng thứ 3 tuyệt đối không vượt quá 986,6 triệu đồng.',
+      'Pool 1.710 triệu độc lập hoàn toàn với khoản 1.050 triệu đồng đã cam kết từ trước; không được cắt xén 630 triệu bắt buộc.',
     ],
     tables: [
       {
-        title: 'Bảng 5A: Hạn mức và danh mục chi phí tham chiếu (B01 – B09)',
-        subtitle: 'Các khoản dưới đây là dự toán tham chiếu trước khi phát sinh thay đổi; chưa đồng nghĩa với chi phí đã được phê duyệt.',
-        headers: ['Mã', 'Hạng mục', 'Triệu đồng'],
+        title: 'Bảng TC_ChiPhi (Phần A): Tổn thất thực tế ghi nhận trong 26 ca chạy thử',
+        headers: ['Nhóm khoản mục', 'Hạng mục chi tiết', 'Đơn giá / Công thức', 'Giá trị (Triệu)', 'Ghi chú thẩm định & Xu hướng'],
         rows: [
-          ['B01', 'Gói kỹ thuật A hoặc B', '360 / 260'],
-          ['B02', 'Ổn định vận hành', '245'],
-          ['B03', 'Đo lường, kiểm soát chất lượng', '220'],
-          ['B04', 'An toàn và công thái học', '140'],
-          ['B05', 'Đào tạo và hỗ trợ ca 2', '240'],
-          ['B06', 'Vận hành tối đa 16 ca bổ sung', '255'],
-          ['B07', 'Phụ tùng dự trữ tối thiểu', '80'],
-          ['B08', 'Chạy thử, nghiệm thu thay đổi', '90'],
-          ['B09', 'Dự trữ phụ tùng mở rộng', '50'],
+          ['Tổn thất chất lượng', 'Chi phí làm lại (470 SP Rework)', '0,12 triệu đồng / SP', '56,4 triệu', 'Tăng từ 6,0 triệu (W1) lên 16,08 triệu (W5) do lỗi ST-03 tăng mạnh'],
+          ['Tổn thất chất lượng', 'Chi phí phế phẩm (56 SP Scrap)', '0,45 triệu đồng / SP', '25,2 triệu', 'Tăng từ 1,8 triệu (W1) lên 8,1 triệu (W5)'],
+          ['Chi phí vận hành', 'Chi phí cố định & nhân công 5 tuần', '310 tr/tuần (W1–W4); 380 tr (W5)', '1.620,0 triệu', 'Chi phí tăng vọt ở W5 trong khi sản lượng chuẩn sụt giảm vì dừng máy'],
         ],
       },
       {
-        title: 'Bảng 5B: Cấu phần chi phí cần thẩm định chi tiết',
-        subtitle: 'B06 áp dụng cho tối đa 16 ca (8 giờ/ca) ngoài lịch 2 ca/ngày trong tháng thứ ba.',
-        headers: ['Mã / Tổng', 'Cơ cấu dự toán (Triệu đồng)', 'Giới hạn / Điều kiện'],
+        title: 'Bảng TC_ChiPhi (Phần B): Cơ cấu phân bổ Pool Ngân sách 90 ngày (1.710 triệu)',
+        headers: ['Nhóm ngân sách', 'Hạng mục chi tiết', 'Cơ sở tính toán / Quy tắc ràng buộc', 'Ngân sách', 'Tỷ trọng'],
         rows: [
-          ['B02 · 245', 'Chuẩn bị đổi mã và bố trí dụng cụ 95; tổ chức cung ứng vật tư tại trạm 80; ghi nhận và theo dõi tổn thất 70.', 'Không bao gồm thay đổi đồ gá B01, phụ tùng B07/B09.'],
-          ['B03 · 220', 'Thiết bị đo và hiệu chuẩn thường kỳ 110; kiểm tra mẫu đầu và theo dõi đặc tính trọng yếu 70; ghi nhận và truy xuất chất lượng 40.', 'Khác với thử nghiệm/nghiệm thu thay đổi tại B08.'],
-          ['B05 · 240', 'Đào tạo và xác nhận năng lực công nhân 135; đào tạo/đánh giá QC 45; hỗ trợ di chuyển ca 2 trong kỳ triển khai 60.', 'Cần kế hoạch nhân sự được xác nhận; không tính hỗ trợ ca bổ sung trong B06.'],
-          ['B06 · 255', 'Chuẩn bị tổ chức ca bổ sung 55 (chỉ khi thực hiện); chi phí theo ca 12,5 × tối đa 16 ca = 200.', 'Tính theo số ca thực tế dự kiến; cần kíp, QC và giờ chạy được chấp thuận.'],
+          ['Trần Pool phê duyệt', 'Tổng Pool ngân sách dự án Line 3', 'Trần tối đa; không chạm khoản 1.050tr đã cam kết', '1.710,0 triệu', '100,0%'],
+          ['Khoản bắt buộc', 'EHS 140 + NS 200 + CL 120 + PT 60 + Thử 60 + DP 50', 'Cố định không được cắt bỏ', '630,0 triệu', '36,8%'],
+          ['Quỹ tăng ca 1 tháng', 'Dự toán tăng ca chuẩn (104h = 4h/ngày × 26 ngày)', '104h × 10 người/kíp × 46.500đ + 45tr phụ cấp (đêm 195%)', '93,4 triệu', '5,5%'],
+          ['Ngân sách khả dụng', 'Pool khả dụng tự do cho sáng kiến & ca bổ sung', '1.710 - 630 - 93,4 = 986,6 triệu đồng', '986,6 triệu', '57,7%'],
         ],
       },
-      {
-        title: 'Bảng 5C: Thông tin cần đề nghị cung cấp từ các phòng ban để thẩm định',
-        headers: ['Đầu mối', 'Thông tin cần đề nghị cung cấp', 'Ý nghĩa thẩm định'],
-        rows: [
-          ['Sản xuất', 'Số giờ chạy cần bổ sung, mức tổn thất và phương án ca.', 'Đánh giá B02, B06 và năng lực dự kiến.'],
-          ['Engineering', 'Phạm vi A/B, thời gian chuẩn bị, kế hoạch thử và điều kiện hoãn B09.', 'Đánh giá mức phù hợp, tiến độ và rủi ro B01.'],
-          ['QA/QC', 'Khối lượng làm lại, sản phẩm loại, yêu cầu kiểm tra và xác nhận sau thay đổi.', 'Kiểm tra nhu cầu B03/B08; không suy ra tiền tiết kiệm khi thiếu đơn giá.'],
-          ['Nhân sự', 'Tiến độ nhân lực ca 2, kíp ca bổ sung, yêu cầu đào tạo và điều kiện tham gia.', 'Xác minh hiệu quả sử dụng B05/B06.'],
-          ['EHS', 'Điều kiện kiểm soát mối nguy và thứ tự triển khai hạng mục an toàn.', 'Xác định phạm vi bắt buộc/có thể phân kỳ B04.'],
-        ],
-      },
-    ],
-    deliverables: [
-      'Trước M01: Nêu một rủi ro hoặc vấn đề sử dụng ngân sách có bằng chứng; đối chiếu ít nhất một thông tin liên phòng.',
-      'Trước M02: Hoàn thành A3 7 bước về một quyết định tài chính cụ thể; trình bày các phương án cùng điều kiện phê duyệt (ghi "Cần xác minh" nếu thiếu dữ liệu).',
-      'Trước M03: Danh mục ngân sách đề xuất có căn cứ (phương án chọn, thứ tự ưu tiên, khoản hoãn có điều kiện, người xác nhận, tổng chi & phần dư/thiếu).',
-    ],
-  },
-  rnd: {
-    key: 'rnd',
-    tabLabel: 'R&D / Kỹ thuật',
-    title: '6. Hồ Sơ Chuyên Môn — Phòng Nghiên Cứu & Kỹ Thuật (R&D / Engineering)',
-    matchKeywords: ['nghiên cứu', 'kỹ thuật', 'r&d', 'rd', 'engineering'],
-    mission:
-      'Tối ưu thông số kỹ thuật khuôn mẫu, độ tương thích vật liệu mới và đánh giá 2 gói giải pháp nâng cấp thiết bị A/B trên Line 3.',
-    metrics: [
-      { label: 'Thời gian đổi khuôn chuẩn', value: '78 phút / lần (16 bu-lông)' },
-      { label: 'Độ co ngót vật liệu mới', value: 'Lệch 0,15% so với chuẩn cũ' },
-      { label: 'Gói kỹ thuật A', value: '360 triệu · 35 ngày triển khai' },
-      { label: 'Gói kỹ thuật B', value: '260 triệu · 20 ngày triển khai' },
-    ],
-    tables: [
-      {
-        title: 'Bảng 6A: So sánh thông số kỹ thuật 2 gói cải tiến thiết bị Trạm ST-02 (B01)',
-        headers: ['Tiêu chí', 'Gói A (Tự động hóa toàn phần)', 'Gói B (Cơ cấu kẹp nhanh bán tự động)'],
-        rows: [
-          ['Chi phí đầu tư (B01)', '360 triệu đồng (Chưa gồm B07/B09)', '260 triệu đồng (Chưa gồm B07/B09)'],
-          ['Thời gian lắp đặt & dừng máy', '35 ngày', '20 ngày'],
-          ['Thời gian đổi khuôn sau cải tiến', '12 phút / lần', '22 phút / lần'],
-          ['Yêu cầu trình độ vận hành', 'Cần kỹ sư chuyên trách lập trình', 'Công nhân hiện tại thao tác được sau 2 ngày đào tạo'],
-          ['Điều kiện phụ tùng dự trữ', 'Bắt buộc có gói B07 + B09', 'Có thể xem xét hoãn B09 nếu xác nhận rủi ro phù hợp'],
-        ],
-      },
-    ],
-    deliverables: [
-      'Lựa chọn phương án kỹ thuật A hoặc B phù hợp với tiến độ 90 ngày, điều kiện nhân sự và xác nhận điều kiện hoãn B09.',
-      'Phối hợp EHS về cấu tạo che chắn, cơ chế bảo vệ, thông số trạm ST-04 và hiệu chỉnh thông số vật liệu mới.',
     ],
   },
 }
@@ -339,7 +250,7 @@ export function ProjectsPage() {
 
   const [activeTab, setActiveTab] = useState<'briefs' | 'projects'>('briefs')
   const [activeDept, setActiveDept] = useState<DeptKey>(
-    paramDept && DEPT_BRIEFS[paramDept] ? paramDept : 'production'
+    paramDept && DEPT_BRIEFS[paramDept] ? paramDept : 'rnd'
   )
   const [fileError, setFileError] = useState('')
 
@@ -419,9 +330,9 @@ export function ProjectsPage() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Trung tâm Dự án & Hồ Sơ Phòng Ban</h1>
+          <h1 className="text-xl font-bold text-slate-900">Trung tâm Dự án & Hồ Sơ 6 Phòng Ban</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Tra cứu đề bài, dữ liệu hiện trường từng phòng ban (Line 3 Expansion) hoặc theo dõi Bảng Dự Án Kanban.
+            Dữ liệu gốc tinh gọn truy vết Root Cause OEE (48,0% → 77,0%) & Bảng Dự Án Kanban.
           </p>
         </div>
         <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
@@ -435,7 +346,7 @@ export function ProjectsPage() {
             }`}
           >
             <BookOpen aria-hidden="true" size={16} />
-            Hồ Sơ 6 Phòng Ban
+            Dữ Liệu 6 Phòng Ban
           </button>
           <button
             type="button"
@@ -475,51 +386,42 @@ export function ProjectsPage() {
               })}
             </div>
             <Link to="/documents" className="text-xs font-bold text-teal-700 hover:underline">
-              Mở Kho tài liệu gốc →
+              Mở Bảng tính công thức & Kho tài liệu →
             </Link>
           </div>
 
           <article className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-8">
             <div className="space-y-2 border-b border-slate-100 pb-5">
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-teal-700">
-                DỰ ÁN MỞ RỘNG DÂY CHUYỀN 3 · OKWAY PRECISION VIETNAM
+                WE26 · OKWAY PRECISION VIETNAM · LINE 3 OEE ROOT CAUSE
               </div>
               <h2 className="text-xl font-bold text-slate-900">{brief.title}</h2>
               <p className="text-sm leading-relaxed text-slate-600">{brief.mission}</p>
             </div>
 
-            {/* Khung Tệp dữ liệu gốc đính kèm của phòng ban (luôn hiển thị rõ) */}
+            {/* Khung Tệp dữ liệu gốc đính kèm */}
             <div className="space-y-2.5 rounded-xl border border-teal-200 bg-teal-50/50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-extrabold uppercase tracking-wide text-teal-900">
                   Tệp dữ liệu gốc đính kèm ({brief.tabLabel})
                 </div>
-                {isAdmin && (
-                  <Link
-                    to="/documents"
-                    className="text-[11px] font-bold text-teal-700 hover:underline"
-                  >
-                    + Tải thêm file gốc lên Kho tài liệu →
-                  </Link>
-                )}
+                <Link to="/documents" className="text-[11px] font-bold text-teal-700 hover:underline">
+                  Tính toán trên Bảng tính công thức →
+                </Link>
               </div>
-
               {fileError && <p className="text-xs font-semibold text-red-700">{fileError}</p>}
-
               {deptFiles.length > 0 ? (
                 <div className="grid gap-2 sm:grid-cols-2">
                   {deptFiles.map((doc) => (
                     <div
                       key={doc.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs"
                     >
                       <div className="flex min-w-0 items-center gap-2">
-                        <FileText size={16} className="shrink-0 text-teal-600" />
+                        <FileText size={15} className="shrink-0 text-teal-600" />
                         <div className="min-w-0">
                           <div className="truncate font-bold text-slate-900">{doc.title}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {doc.file_name} · {fmtSize(doc.size_bytes)}
-                          </div>
+                          <div className="text-[11px] text-slate-500">{fmtSize(doc.size_bytes)}</div>
                         </div>
                       </div>
                       <div className="flex shrink-0 gap-1">
@@ -527,7 +429,7 @@ export function ProjectsPage() {
                           <button
                             type="button"
                             onClick={() => void openOriginalFile(doc.storage_path, doc.file_name, true)}
-                            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
                           >
                             <ExternalLink size={11} /> Mở
                           </button>
@@ -535,7 +437,7 @@ export function ProjectsPage() {
                         <button
                           type="button"
                           onClick={() => void openOriginalFile(doc.storage_path, doc.file_name, false)}
-                          className="inline-flex items-center gap-1 rounded bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 rounded bg-slate-900 px-2 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
                         >
                           <Download size={11} /> Tải về
                         </button>
@@ -545,9 +447,7 @@ export function ProjectsPage() {
                 </div>
               ) : (
                 <p className="text-xs text-slate-600">
-                  {docsQuery.isLoading
-                    ? 'Đang kiểm tra tệp gốc trên hệ thống…'
-                    : 'Chưa có tệp gốc được gắn cho phòng ban này (hoặc bạn chưa có quyền truy cập phòng này).'}
+                  Dữ liệu đã được nạp sẵn vào bảng bên dưới và trong tab <strong>Tài liệu</strong> (hỗ trợ nhập công thức Excel trực tiếp).
                 </p>
               )}
             </div>
@@ -562,19 +462,6 @@ export function ProjectsPage() {
                 </div>
               ))}
             </div>
-
-            {brief.notes && brief.notes.length > 0 && (
-              <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-xs leading-relaxed text-slate-800">
-                <div className="font-extrabold uppercase tracking-wide text-amber-900">
-                  Quy tắc & Lưu ý dữ liệu của phòng ban
-                </div>
-                <ul className="list-disc space-y-1 pl-5">
-                  {brief.notes.map((n, idx) => (
-                    <li key={idx}>{n}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
 
             {brief.tables.map((tbl) => (
               <div key={tbl.title} className="space-y-2">
@@ -609,13 +496,13 @@ export function ProjectsPage() {
               </div>
             ))}
 
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
-                Yêu cầu đầu ra & Các mốc bàn giao (M01 – M03)
+            <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs leading-relaxed text-slate-800">
+              <div className="font-extrabold uppercase tracking-wide text-amber-900">
+                Quy Tắc Ràng Buộc (Guardrails) & Điều Kiện Nghiệm Thu
               </div>
-              <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-slate-700">
-                {brief.deliverables.map((d, i) => (
-                  <li key={i}>{d}</li>
+              <ul className="list-disc space-y-1 pl-5">
+                {brief.guardrails.map((g, idx) => (
+                  <li key={idx}>{g}</li>
                 ))}
               </ul>
             </div>
