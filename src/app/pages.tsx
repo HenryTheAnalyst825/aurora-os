@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { downloadOriginalDoc, fetchDocuments, signedUrl } from '../features/documents/api'
-import { We26Spreadsheet } from '../features/documents/We26Spreadsheet'
 import {
   Activity,
   AlertTriangle,
@@ -356,8 +355,7 @@ export function Home() {
           </div>
         )}
       </section>
-      {/* 👉 CHÈN BẢNG TÍNH CÔNG THỨC TRỰC TIẾP NGAY TẠI ĐÂY */}
-      <We26Spreadsheet />
+
       {/* 5. HỒ SƠ DỮ LIỆU GỐC (CHỨA CÁC FILE GỐC TỪ SUPABASE STORAGE) */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
