@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
 
 type Dept = { id: string; name: string }
+
 type GuestInvite = {
   id: string
   email: string
@@ -12,7 +13,23 @@ type GuestInvite = {
   claimed_at: string | null
 }
 
-export function CodesPage() {
+type InviteInsertRow = {
+  email: string
+  full_name: string
+  department_id: string | null
+}
+
+type UserProfileRow = {
+  id: string
+  employee_code: string | null
+  full_name: string | null
+  role: 'admin' | 'user'
+  is_active: boolean
+  department_id: string | null
+  departments: { name: string } | null
+}
+
+export function AdminCodes() {
   const { profile } = useAuth()
   const qc = useQueryClient()
 
@@ -55,11 +72,11 @@ export function CodesPage() {
   const addBulk = useMutation({
     mutationFn: async () => {
       setErr('')
-      const rows = bulkText
+      const rows: InviteInsertRow[] = bulkText
         .split('\n')
         .map((line) => line.trim())
         .filter(Boolean)
-        .map((line) => {
+        .map((line): InviteInsertRow | null => {
           const parts = line.includes('\t') ? line.split('\t') : line.split(',')
           const cleanEmail = (parts[0] ?? '').trim().toLowerCase()
           const cleanName = (parts[1] ?? '').trim()
@@ -71,7 +88,7 @@ export function CodesPage() {
             department_id: resolveDeptId(cleanDept),
           }
         })
-        .filter(Boolean)
+        .filter((item): item is InviteInsertRow => item !== null)
 
       if (rows.length === 0) throw new Error('Không tìm thấy dòng Gmail hợp lệ nào.')
       const { error } = await supabase.from('guest_invites').upsert(rows, { onConflict: 'email' })
@@ -89,14 +106,12 @@ export function CodesPage() {
   const addSingle = useMutation({
     mutationFn: async () => {
       setErr('')
-      const { error } = await supabase.from('guest_invites').upsert(
-        {
-          email: email.trim().toLowerCase(),
-          full_name: fullName.trim() || email.trim().split('@')[0],
-          department_id: deptId || null,
-        },
-        { onConflict: 'email' }
-      )
+      const row: InviteInsertRow = {
+        email: email.trim().toLowerCase(),
+        full_name: fullName.trim() || email.trim().split('@')[0],
+        department_id: deptId || null,
+      }
+      const { error } = await supabase.from('guest_invites').upsert(row, { onConflict: 'email' })
       if (error) throw error
     },
     onSuccess: () => {
@@ -128,7 +143,6 @@ export function CodesPage() {
         </p>
       </div>
 
-      {/* Khung nhập liệu giống form cũ */}
       <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-wrap gap-6 text-sm font-medium text-slate-800">
           <label className="inline-flex cursor-pointer items-center gap-2">
@@ -232,7 +246,6 @@ export function CodesPage() {
         {err && <p className="text-xs font-semibold text-red-700">{err}</p>}
       </div>
 
-      {/* Bảng danh sách Gmail đã cấp quyền */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
@@ -287,6 +300,130 @@ export function CodesPage() {
             })}
           </tbody>
         </table>
+      </div>
+    </div>
+  )
+}
+
+export function AdminUsers() {
+  const { profile } = useAuth()
+  const qc = useQueryClient()
+
+  const { data: depts = [] } = useQuery({
+    queryKey: ['departments'],
+    queryFn: async () =>
+      ((await supabase.from('departments').select('id, name').order('name')).data ?? []) as Dept[],
+  })
+
+  const { data: users = [], isLoading } = useQuery({
+    queryKey: ['admin_users'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, employee_code, full_name, role, is_active, department_id, departments(name)')
+        .order('employee_code', { ascending: true })
+      if (error) throw error
+      return (data ?? []) as unknown as UserProfileRow[]
+    },
+  })
+
+  const updateUser = useMutation({
+    mutationFn: async (patch: {
+      id: string
+      department_id?: string | null
+      role?: 'admin' | 'user'
+      is_active?: boolean
+    }) => {
+      const { id, ...fields } = patch
+      const { error } = await supabase.from('profiles').update(fields).eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin_users'] }),
+  })
+
+  if (profile?.role !== 'admin') {
+    return <p className="p-6 text-sm text-slate-600">Chỉ Quản trị viên mới có quyền truy cập trang này.</p>
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 pb-12">
+      <div>
+        <h1 className="text-xl font-bold text-slate-900">Quản lý Người dùng &amp; Phân phòng</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Điều chỉnh phòng ban, quyền quản trị (Admin/User) hoặc khóa tài khoản thành viên trong hệ thống.
+        </p>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+              <tr>
+                <th className="px-4 py-3">Mã ID</th>
+                <th className="px-4 py-3">Họ và tên</th>
+                <th className="px-4 py-3">Phòng ban</th>
+                <th className="px-4 py-3">Vai trò</th>
+                <th className="px-4 py-3">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {isLoading && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-4 text-slate-500">
+                    Đang tải danh sách người dùng...
+                  </td>
+                </tr>
+              )}
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td className="px-4 py-3 font-mono font-bold text-slate-900">{u.employee_code || '-'}</td>
+                  <td className="px-4 py-3 font-medium text-slate-800">{u.full_name || '(Chưa đặt tên)'}</td>
+                  <td className="px-4 py-3">
+                    <select
+                      value={u.department_id ?? ''}
+                      onChange={(e) =>
+                        updateUser.mutate({ id: u.id, department_id: e.target.value || null })
+                      }
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                    >
+                      <option value="">-- Chưa phân phòng --</option>
+                      {depts.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-4 py-3">
+                    <select
+                      value={u.role}
+                      onChange={(e) =>
+                        updateUser.mutate({ id: u.id, role: e.target.value as 'admin' | 'user' })
+                      }
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                    >
+                      <option value="user">User (Thành viên)</option>
+                      <option value="admin">Admin (Quản trị)</option>
+                    </select>
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => updateUser.mutate({ id: u.id, is_active: !u.is_active })}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        u.is_active
+                          ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                          : 'bg-rose-100 text-rose-800 hover:bg-rose-200'
+                      }`}
+                    >
+                      {u.is_active ? 'Đang hoạt động' : 'Đã khóa'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )
