@@ -928,6 +928,7 @@ export function Home() {
           </div>
         </div>
       </section>
+      <HrEhsSideNote deptName={profile?.departments?.name ?? ''} isAdmin={profile?.role === 'admin'} />
       {/* ==================================================================== */}
       {/* CÂY TRA CỨU CẤU TRÚC DỮ LIỆU 6 PHÒNG BAN & TỔNG QUAN (DƯỚI CÙNG)     */}
       {/* ==================================================================== */}
@@ -1381,5 +1382,89 @@ function DataStructureExplorer() {
         </div>
       </div>
     </section>
+  )
+}
+function HrEhsSideNote({
+  deptName = '',
+  isAdmin = false,
+}: {
+  deptName?: string
+  isAdmin?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+
+  const d = deptName.toLowerCase()
+  const isTargetDept =
+    isAdmin ||
+    d.includes('nhân sự') ||
+    d.includes('hr') ||
+    d.includes('an toàn') ||
+    d.includes('ehs')
+
+  if (!isTargetDept) return null
+
+  return (
+    <div className="rounded-xl border border-amber-200/90 bg-amber-50/60 px-4 py-3 text-slate-800">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 text-left"
+      >
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="rounded bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-950">
+            Ghi chú riêng HR &amp; EHS
+          </span>
+          <span className="font-bold text-slate-900">
+            Những điều chưa nói sau Line 3 (Câu chuyện hiện trường &amp; 2 đầu việc riêng)
+          </span>
+        </div>
+        <span className="shrink-0 text-xs font-semibold text-amber-900 underline">
+          {open ? 'Thu gọn' : 'Đọc câu chuyện →'}
+        </span>
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-3 border-t border-amber-200/80 pt-3 text-xs leading-relaxed text-slate-700">
+          {/* Tóm tắt ngắn 2 đầu việc riêng cho HR & EHS */}
+          <div className="rounded-lg bg-white/90 p-3 text-slate-800">
+            <div className="font-bold text-slate-900">Nhiệm vụ riêng dành cho phòng HR &amp; EHS:</div>
+            <ul className="mt-1 list-disc space-y-1 pl-4">
+              <li>
+                <strong>Buổi họp 2:</strong> Tổ chức một phiên chia sẻ ngắn <strong>2 phút (Monthly Talk)</strong> để các phòng ban nhận ra vấn đề này và cùng góp giải pháp ngay tại chỗ.
+              </li>
+              <li>
+                <strong>Buổi Pitching cuối:</strong> Trình bày <strong>Demo trực tiếp một buổi Training</strong> thực tế áp dụng giải pháp của đội.
+              </li>
+            </ul>
+          </div>
+
+          {/* Câu chuyện 1 */}
+          <div className="rounded-lg bg-white/90 p-3">
+            <div className="font-bold text-slate-900">
+              1. Lớp học lúc 5 giờ chiều &amp; những dòng ghi chú &ldquo;đoán mò&rdquo; (HR)
+            </div>
+            <p className="mt-1">
+              Ở Line 3, các vị trí kỹ thuật khó (Trạm 2, Trạm 3) và ca đêm (22:00 – 02:00) có phụ cấp cao nhất. Nhiều lao động nữ muốn học nâng tay nghề nhưng bị chặn bởi: (a) <strong>lịch học 17:00 – 21:00</strong> trùng giờ tăng ca &amp; việc gia đình, và (b) hồ sơ nhân sự tự ghi chú chủ quan như <em>&ldquo;vướng bận gia đình&rdquo;</em>, <em>&ldquo;không đi ca đêm được&rdquo;</em> rồi tự ý gạt họ ra ngoài mà chưa từng hỏi nguyện vọng thật.
+            </p>
+            <p className="mt-1.5 text-slate-600 italic">
+              Gợi mở: Sắp xếp lại lịch đào tạo, cách khảo sát nguyện vọng công bằng và gói hỗ trợ ca tối (60 triệu) thế nào để ai cũng được tự quyết định?
+            </p>
+          </div>
+
+          {/* Câu chuyện 2 */}
+          <div className="rounded-lg bg-white/90 p-3">
+            <div className="font-bold text-slate-900">
+              2. Chiếc găng tay thừa 1,5 cm &amp; chiếc khay cao 1,65 m (EHS)
+            </div>
+            <p className="mt-1">
+              Bảo hộ và máy móc chỉ theo một khuôn mẫu: <strong>găng tay chỉ có cỡ M</strong> khiến người tay nhỏ bị thừa 12–18 mm ở đầu ngón khi lắp chi tiết nhỏ; <strong>khay linh kiện treo cao 1,65 m</strong> (tầm vai trung bình lao động nữ ~1,32 m) buộc họ cứ 90 giây phải rướn người hết cỡ. Suốt 5 tuần chạy thử, nhật ký chỉ ghi <em>&ldquo;Lỗi thao tác công nhân&rdquo;</em> và họp cải tiến chưa bao giờ mời người trực tiếp đứng máy góp ý.
+            </p>
+            <p className="mt-1.5 text-slate-600 italic">
+              Gợi mở: Khi lắng nghe người đứng máy và chỉnh lại thiết kế cho vừa vặn với sự đa dạng vóc dáng, năng suất và sự thoải mái sẽ thay đổi ra sao?
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
