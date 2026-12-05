@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Calculator, Download, Lock, RotateCcw, Table2 } from 'lucide-react'
 
 export type SheetId =
+  | '00_TongQuan_DuAn'
   | 'KT_ThietBi'
   | 'SX_HieuSuat'
   | 'QC_ChatLuong'
@@ -13,11 +14,28 @@ export type SheetId =
 type SheetConfig = {
   label: string
   deptKeywords: string[]
+  isSharedAll?: boolean
   percentCols?: number[]
   grid: string[][]
 }
 
 const INITIAL_SHEETS: Record<SheetId, SheetConfig> = {
+  '00_TongQuan_DuAn': {
+    label: '00_TongQuan_DuAn (Chung)',
+    deptKeywords: [],
+    isSharedAll: true,
+    grid: [
+      ['Hạng mục / Tham số gốc', 'Giá trị chuẩn', 'Đơn vị', 'Phạm vi / Mốc kiểm soát', 'Phòng chủ trì', 'Ràng buộc & Ghi chú hệ thống'],
+      ['Mục tiêu mở rộng Line 3', '40.000', 'SP / tháng', 'Tăng từ 10.000 SP/tháng (+300%)', 'Toàn bộ 6 phòng', 'Kiểm soát nghiệm thu qua 3 cổng M01 (55p), M02 (110p), M03 (137p)'],
+      ['Thời gian kế hoạch 26 ca', '12.480', 'Phút', '480p/ca × 26 ca (Tuần W1–W5)', 'Sản xuất (SX)', 'Tổng quỹ thời gian chuẩn để tính Availability [A] & OEE'],
+      ['Nhịp sản xuất chuẩn (Takt)', '50', 'SP / 30 phút', 'Áp dụng đồng bộ 4 trạm ST-01..04', 'Sản xuất (SX)', 'Điểm nghẽn hiện tại nằm tại ST-03 (36–46 SP/30p)'],
+      ['Tổng tổn thất thời gian', '6.456', 'Phút', 'Dừng ≥5p: 4.060p | Chạy chậm: 2.396p', 'SX & KT', 'ST-03 chiếm 2.345p (36,3%), ST-02 chiếm 1.566p (24,3%)'],
+      ['Tổng hàng làm lại (Rework)', '470', 'Sản phẩm', 'Đơn giá 0,12 tr/SP = 56,40 triệu', 'Chất lượng (QC)', 'ST-03 chiếm 230 SP (48,9%); tăng vọt từ Tuần W3 trùng LOT-B'],
+      ['Tổng phế phẩm (Scrap)', '56', 'Sản phẩm', 'ST-03: 25 SP (44,6%) | ST-02: 15 SP', 'Chất lượng (QC)', 'Đơn giá 0,45 tr/SP = 25,20 triệu; không thể tái chế'],
+      ['Định biên nhân sự chuẩn', '32', 'CN / ca', '30 CN trực tiếp + 2 dự phòng', 'Nhân sự (HR)', 'Ca 1 chỉ có 16–19 CN độc lập; cảnh báo thiếu hụt lớn tại Ngày 56'],
+      ['Trần Pool ngân sách dự án', '1.710', 'Triệu đồng', '630tr cố định + 93,4tr tăng ca + 986,6tr tự do', 'Tài chính (TC)', 'Độc lập với 1.050tr đã cam kết; tuyệt đối không vượt trần 1.710tr'],
+    ],
+  },
   KT_ThietBi: {
     label: 'KT_ThietBi',
     deptKeywords: ['kỹ thuật', 'nghiên cứu', 'r&d', 'rd', 'engineering'],
@@ -101,7 +119,8 @@ const INITIAL_SHEETS: Record<SheetId, SheetConfig> = {
   },
   OEE_Sandbox: {
     label: 'OEE_Sandbox (Tính nháp)',
-    deptKeywords: [], // Mở cho tất cả các phòng ban tự tính toán
+    deptKeywords: [],
+    isSharedAll: true,
     grid: [
       ['CHỈ TIÊU MÔ PHỎNG LINE 3', 'HIỆN TẠI (26 CA)', 'PHƯƠNG ÁN CỦA BẠN', 'NGƯỠNG NGÀY 75', 'MỤC TIÊU NGÀY 90', 'TRẠNG THÁI ĐẠT CHUẨN'],
       ['Thời gian kế hoạch 26 ca (phút)', '12480', '12480', '12480', '12480', 'Cố định'],
@@ -121,7 +140,7 @@ const INITIAL_SHEETS: Record<SheetId, SheetConfig> = {
   },
 }
 
-const STORAGE_KEY = 'we26_live_sheets_v3'
+const STORAGE_KEY = 'we26_live_sheets_v4'
 const COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']
 
 function colToIdx(col: string) {
@@ -240,9 +259,8 @@ export function We26Spreadsheet({
   userDeptName?: string
   preferredSheet?: SheetId
 }) {
-  // Kiểm tra quyền truy cập từng tab theo phòng ban
   function canAccessSheet(id: SheetId): boolean {
-    if (isAdmin || id === 'OEE_Sandbox') return true
+    if (isAdmin || INITIAL_SHEETS[id].isSharedAll) return true
     const lowerDept = userDeptName.toLowerCase()
     if (!lowerDept) return false
     return INITIAL_SHEETS[id].deptKeywords.some((kw) => lowerDept.includes(kw))
@@ -250,10 +268,10 @@ export function We26Spreadsheet({
 
   const defaultTab = useMemo<SheetId>(() => {
     if (preferredSheet && canAccessSheet(preferredSheet)) return preferredSheet
-    const found = (Object.keys(INITIAL_SHEETS) as SheetId[]).find(
-      (id) => id !== 'OEE_Sandbox' && canAccessSheet(id)
+    const deptTab = (Object.keys(INITIAL_SHEETS) as SheetId[]).find(
+      (id) => !INITIAL_SHEETS[id].isSharedAll && canAccessSheet(id)
     )
-    return found ?? 'OEE_Sandbox'
+    return deptTab ?? '00_TongQuan_DuAn'
   }, [preferredSheet, isAdmin, userDeptName])
 
   const [sheets, setSheets] = useState<Record<SheetId, string[][]>>(() => {
@@ -353,7 +371,7 @@ export function We26Spreadsheet({
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Bảng Tính Số Liệu & Công Thức Trực Tiếp ({isAdmin ? 'Admin: Toàn quyền 7 sheet' : `Phòng ${userDeptName || 'Khách'}`})
+              Bảng Tính Số Liệu & Công Thức Trực Tiếp ({isAdmin ? 'Admin: Toàn quyền 8 sheet' : `Phòng ${userDeptName || 'Khách'}`})
             </h2>
             <p className="text-xs text-slate-500">
               Bấm chọn ô bất kỳ rồi gõ trực tiếp hoặc nhập trên thanh <code className="font-mono font-bold text-teal-700">fx</code> (<code className="font-mono text-teal-700">=SUM(E2:E6)</code>, <code className="font-mono text-teal-700">=IF(...)</code>).
@@ -409,7 +427,9 @@ export function We26Spreadsheet({
                   ? 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-400 opacity-75'
                   : active
                     ? 'bg-teal-700 text-white shadow-2xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    : id === '00_TongQuan_DuAn'
+                      ? 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
               {allowed ? <Table2 size={13} /> : <Lock size={12} className="text-slate-400" />}
