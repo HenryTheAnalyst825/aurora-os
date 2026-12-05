@@ -240,14 +240,15 @@ export function ChatPage() {
   }, [profile?.id, currentRoomSlug, generalBusId, dbChannelsMap, members])
 
   async function loadAllSyncedData() {
-    const targetDbChannel = dbChannelsMap[currentRoomSlug] ?? generalBusId
+    const targetDbChannel = dbChannelsMap[currentRoomSlug] ?? currentRoomSlug
+    const MAIL_BUS = 'outlook-mail-bus'
 
     const { data } = await supabase
       .from('messages')
       .select('*')
-      .in('channel_id', Array.from(new Set([targetDbChannel, generalBusId])))
+      .in('channel_id', Array.from(new Set([targetDbChannel, currentRoomSlug, MAIL_BUS])))
       .order('created_at', { ascending: false })
-      .limit(120)
+      .limit(200)
 
     if (!data) return
 
@@ -525,7 +526,7 @@ export function ChatPage() {
     }
 
     const encodedMail = `${OUTLOOK_PREFIX}${JSON.stringify(newMail)}`
-    const { data: inserted, error } = await insertMessageRecord(generalBusId, encodedMail)
+    const { data: inserted, error } = await insertMessageRecord('outlook-mail-bus', encodedMail)
 
     if (error) {
       alert('Lỗi gửi Email lên hệ thống: ' + error.message)
@@ -571,7 +572,7 @@ export function ChatPage() {
     )
 
     const encodedReply = `${REPLY_PREFIX}${JSON.stringify(newReply)}`
-    const { error } = await insertMessageRecord(generalBusId, encodedReply)
+    const { error } = await insertMessageRecord('outlook-mail-bus', encodedReply)
     if (error) {
       alert('Không gửi được phản hồi: ' + error.message)
     }
@@ -591,7 +592,7 @@ export function ChatPage() {
       time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' · Hôm nay',
       text: decisionText,
     }
-    await insertMessageRecord(generalBusId, `${REPLY_PREFIX}${JSON.stringify(replyRecord)}`)
+    await insertMessageRecord('outlook-mail-bus', `${REPLY_PREFIX}${JSON.stringify(replyRecord)}`)
     void loadAllSyncedData()
   }
 
