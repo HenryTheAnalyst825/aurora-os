@@ -346,17 +346,21 @@ export function ChatPage() {
   }
 
   async function insertMessageRecord(targetChannelId: string, payloadText: string) {
+    const channelVal = targetChannelId || 'general-factory'
+
+    // 1. Ghi theo schema chuẩn của bảng messages (channel_id, user_id, body)
     const { data, error } = await supabase
       .from('messages')
-      .insert([{ channel_id: targetChannelId, user_id: myId, body: payloadText }])
+      .insert([{ channel_id: channelVal, user_id: myId, body: payloadText }])
       .select()
       .single()
 
     if (!error) return { data, error: null }
 
+    // 2. Dự phòng nếu bảng dùng cột content thay vì body (không dùng sender_id)
     const fallback = await supabase
       .from('messages')
-      .insert([{ channel_id: targetChannelId, sender_id: myId, sender_name: myName, content: payloadText }])
+      .insert([{ channel_id: channelVal, user_id: myId, content: payloadText }])
       .select()
       .single()
 
