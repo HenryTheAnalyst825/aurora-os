@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
   AlertTriangle, BarChart3, Columns3, FileText, Gamepad2, HelpCircle, KeyRound,
-  LayoutDashboard, MessageSquare, ShoppingBag, Trophy, Users, type LucideIcon,
+  LayoutDashboard, MessageSquare, Trophy, Users, type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthProvider'
 import { useNewDocsCount } from '../features/documents/hooks'
 import { useRealtimeSync } from '../features/tasks/realtime'
 import { Topbar } from './Topbar'
+import { ProjectTimerBar } from './ProjectTimerBar'
 
 type Group = { title: string; items: { to: string; label: string; icon: LucideIcon }[] }
 
@@ -86,6 +87,7 @@ export function Layout() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setOpen(true)} />
+        <ProjectTimerBar />
         <main className="flex-1 p-4 md:p-6">
           <Outlet />
         </main>
