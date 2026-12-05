@@ -184,6 +184,7 @@ export function RegisterPage() {
   }
 
   // Bước 2: Tạo mật khẩu & tự động gán Phòng ban + Mã nhân viên
+  // Bước 2: Tạo mật khẩu (Trigger handle_new_user tự động gán Phòng ban & Mã nhân viên)
   async function onCreateAccountSubmit(e: FormEvent) {
     e.preventDefault()
     if (!verifiedGuest) return
@@ -215,26 +216,11 @@ export function RegisterPage() {
         return
       }
 
-      if (!signUpData.user) {
-        setError('Không khởi tạo được tài khoản. Vui lòng thử lại.')
-        setBusy(false)
-        return
-      }
-
-      // Gán phòng ban & tự sinh mã nhân viên (2600482xx)
-      const { data: claimData, error: claimErr } = await supabase.rpc('claim_guest_invite', {
-        p_user_id: signUpData.user.id,
-        p_email: cleanEmail,
-      })
-      if (claimErr) throw claimErr
-
       if (signUpData.session) {
         await refreshProfile()
         navigate('/', { replace: true })
       } else {
-        setInfo(
-          `Kích hoạt thành công! Mã nhân viên của bạn là ${claimData?.employee_code ?? ''}. Hãy xác nhận email (nếu có) và đăng nhập ngay.`
-        )
+        setInfo('Kích hoạt thành công! Hãy kiểm tra email xác nhận (nếu có) và đăng nhập ngay.')
       }
     } catch (err) {
       setError((err as { message?: string })?.message ?? 'Đăng ký thất bại. Vui lòng thử lại.')
