@@ -22,6 +22,7 @@ import { useAuth } from '../auth/AuthProvider'
 
 type ChannelItem = {
   id: string
+  dbId?: string
   name: string
   type?: 'general' | 'department' | 'project' | 'dm'
 }
@@ -41,6 +42,7 @@ type ChatMessage = {
   sender_name: string
   content: string
   file_url?: string | null
+  file_path?: string | null
   file_name?: string | null
   created_at: string
 }
@@ -57,6 +59,7 @@ type OutlookEmail = {
   ccLabel: string
   body: string
   attachmentName?: string
+  attachmentPath?: string
   attachmentUrl?: string
   meetingGate?: string
   meetingTime?: string
@@ -88,6 +91,49 @@ const DEPT_MAIL_OPTIONS = [
 
 const ALL_DEPTS_LABEL = 'ALL (Toàn bộ 6 phòng ban)'
 const OUTLOOK_PREFIX = '__OUTLOOK_JSON__:'
+const REPLY_PREFIX = '__OUTLOOK_REPLY__:'
+const CHAT_PACKET_PREFIX = '__CHAT_PKT__:'
+
+// Helper: Upload file lên Supabase Storage (tự thử các bucket phổ biến & trả về đường dẫn chuẩn)
+async function uploadAttachmentToStorage(
+  folder: string,
+  file: File
+): Promise<{ path: string; url: string; error?: string }> {
+  const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+  const path = `${folder}/${safeName}`
+  const candidateBuckets = ['documents', 'attachments', 'public']
+
+  for (const bucket of candidateBuckets) {
+    const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true })
+    if (!error) {
+      const { data: signed } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60 * 24 * 7)
+      const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path)
+      return {
+        path: `${bucket}:${path}`,
+        url: signed?.signedUrl || pub?.publicUrl || '',
+      }
+    }
+  }
+  return { path: '', url: '', error: 'Chưa cấu hình bucket lưu trữ (documents) trên Supabase Storage.' }
+}
+
+// Helper: Mở hoặc tải file đính kèm từ path đã lưu (tạo signed URL mới mỗi lần bấm để không bao giờ hết hạn)
+async function openStorageAttachment(storagePath?: string, fallbackUrl?: string, fileName?: string) {
+  if (storagePath && storagePath.includes(':')) {
+    const [bucket, ...rest] = storagePath.split(':')
+    const cleanPath = rest.join(':')
+    const { data } = await supabase.storage.from(bucket).createSignedUrl(cleanPath, 3600)
+    if (data?.signedUrl) {
+      window.open(data.signedUrl, '_blank', 'noopener')
+      return
+    }
+  }
+  if (fallbackUrl) {
+    window.open(fallbackUrl, '_blank', 'noopener')
+    return
+  }
+  alert(`Không tìm thấy đường dẫn tải tệp "${fileName || 'đính kèm'}". Vui lòng kiểm tra quyền bucket Storage.`)
+}
 
 export function ChatPage() {
   const { profile } = useAuth()
@@ -100,6 +146,8 @@ export function ChatPage() {
 
   // Teams Chat & DM state
   const [channels, setChannels] = useState<ChannelItem[]>(DEFAULT_CHANNELS)
+  const [dbChannelsMap, setDbChannelsMap] = useState<Record<string, string>>({})
+  const [generalBusId, setGeneralBusId] = useState<string>('general-factory')
   const [activeChannelId, setActiveChannelId] = useState<string>('general-factory')
   const [activeDmUser, setActiveDmUser] = useState<MemberUser | null>(null)
   const [recentDmUsers, setRecentDmUsers] = useState<MemberUser[]>([])
@@ -137,93 +185,194 @@ export function ChatPage() {
     return `dm_${[uid1, uid2].sort().join('_')}`
   }
 
-  const currentRoomId = activeDmUser ? buildDmRoomId(myId, activeDmUser.id) : activeChannelId
+  const currentRoomSlug = activeDmUser ? buildDmRoomId(myId, activeDmUser.id) : activeChannelId
 
+  // 1. Ánh xạ kênh thật trên Supabase (để tránh lỗi khóa ngoại UUID của channel_id)
   useEffect(() => {
-    async function loadMembers() {
-      const { data } = await supabase
-        .from('profiles')
-        .select('id, full_name, employee_code, role, departments(name)')
-        .order('full_name', { ascending: true })
-      if (data) {
-        const list = (data as unknown as MemberUser[]).filter((u) => u.id !== myId)
+    async function initChannelsAndMembers() {
+      const [{ data: chRows }, { data: profRows }] = await Promise.all([
+        supabase.from('channels').select('id, name'),
+        supabase
+          .from('profiles')
+          .select('id, full_name, employee_code, role, departments(name)')
+          .order('full_name', { ascending: true }),
+      ])
+
+      if (chRows && chRows.length > 0) {
+        const map: Record<string, string> = {}
+        let genId = chRows[0].id
+        for (const r of chRows as { id: string; name: string }[]) {
+          map[r.name] = r.id
+          if (r.name.toLowerCase().includes('general')) genId = r.id
+        }
+        setDbChannelsMap(map)
+        setGeneralBusId(genId)
+      }
+
+      if (profRows) {
+        const list = (profRows as unknown as MemberUser[]).filter((u) => u.id !== myId)
         setMembers(list)
         if (list.length > 0 && recentDmUsers.length === 0) {
           setRecentDmUsers(list.slice(0, 3))
         }
       }
     }
-    if (profile?.id) void loadMembers()
+    if (profile?.id) void initChannelsAndMembers()
   }, [profile?.id, myId])
 
+  // 2. Đồng bộ Realtime + Tự động làm mới mỗi 4 giây để mọi người luôn nhận đủ tin & file
   useEffect(() => {
-    void loadRoomMessages()
-    void loadOutlookEmails()
+    if (!profile?.id) return
+    void loadAllSyncedData()
 
     const sub = supabase
-      .channel(`comm-channel-${currentRoomId}`)
+      .channel(`aurora-comm-sync-${myId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
-        void loadRoomMessages()
-        void loadOutlookEmails()
+        void loadAllSyncedData()
       })
       .subscribe()
 
+    const timer = setInterval(() => {
+      void loadAllSyncedData()
+    }, 4000)
+
     return () => {
+      clearInterval(timer)
       void supabase.removeChannel(sub)
     }
-  }, [currentRoomId])
+  }, [profile?.id, currentRoomSlug, generalBusId, dbChannelsMap, members])
 
-  async function loadRoomMessages() {
+  async function loadAllSyncedData() {
+    // Tải toàn bộ messages từ kênh chính/hệ thống để phân tách sạch: Chat kênh, DM 1-1 và Outlook Mail
+    const targetDbChannel = dbChannelsMap[currentRoomSlug] ?? generalBusId
+
     const { data } = await supabase
       .from('messages')
       .select('*')
-      .eq('channel_id', currentRoomId)
+      .in('channel_id', Array.from(new Set([targetDbChannel, generalBusId])))
       .order('created_at', { ascending: true })
 
-    if (data) {
-      const mapped: ChatMessage[] = data
-        .filter((m: Record<string, unknown>) => !String(m.content ?? '').startsWith(OUTLOOK_PREFIX))
-        .map((m: Record<string, unknown>) => ({
-          id: String(m.id),
-          channel_id: String(m.channel_id),
-          sender_id: String(m.sender_id ?? m.user_id ?? ''),
-          sender_name: String(m.sender_name ?? 'Thành viên'),
-          content: String(m.content ?? ''),
-          file_url: m.file_url ? String(m.file_url) : null,
-          file_name: m.file_name ? String(m.file_name) : null,
-          created_at: String(m.created_at ?? new Date().toISOString()),
-        }))
-      setMessages(mapped)
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 60)
+    if (!data) return
+
+    const roomMsgs: ChatMessage[] = []
+    const mailMap = new Map<string, OutlookEmail>()
+    const pendingReplies: { parentId: string; sender: string; time: string; text: string }[] = []
+
+    for (const row of data as Record<string, unknown>[]) {
+      const raw = String(row.body ?? row.content ?? '')
+
+      // A. Gói Outlook Mail gốc
+      if (raw.startsWith(OUTLOOK_PREFIX)) {
+        try {
+          const obj = JSON.parse(raw.slice(OUTLOOK_PREFIX.length)) as OutlookEmail
+          obj.id = String(row.id)
+          obj.replies = Array.isArray(obj.replies) ? [...obj.replies] : []
+          mailMap.set(obj.id, obj)
+        } catch {}
+        continue
+      }
+
+      // B. Gói Reply của Outlook Mail
+      if (raw.startsWith(REPLY_PREFIX)) {
+        try {
+          const rep = JSON.parse(raw.slice(REPLY_PREFIX.length)) as {
+            parentId: string
+            sender: string
+            time: string
+            text: string
+          }
+          pendingReplies.push(rep)
+        } catch {}
+        continue
+      }
+
+      // C. Gói tin nhắn Teams Chat / DM 1-1 có gắn metadata phòng & file
+      if (raw.startsWith(CHAT_PACKET_PREFIX)) {
+        try {
+          const pkt = JSON.parse(raw.slice(CHAT_PACKET_PREFIX.length)) as {
+            roomSlug: string
+            senderId: string
+            senderName: string
+            text: string
+            fileUrl?: string
+            filePath?: string
+            fileName?: string
+          }
+          if (pkt.roomSlug === currentRoomSlug) {
+            roomMsgs.push({
+              id: String(row.id),
+              channel_id: pkt.roomSlug,
+              sender_id: pkt.senderId,
+              sender_name: pkt.senderName,
+              content: pkt.text,
+              file_url: pkt.fileUrl ?? null,
+              file_path: pkt.filePath ?? null,
+              file_name: pkt.fileName ?? null,
+              created_at: String(row.created_at ?? new Date().toISOString()),
+            })
+          }
+        } catch {}
+        continue
+      }
+
+      // D. Tin nhắn văn bản thuần cũ trong đúng kênh đang mở
+      if (String(row.channel_id) === String(targetDbChannel) && !activeDmUser) {
+        const senderId = String(row.user_id ?? row.sender_id ?? '')
+        const senderProfile = members.find((m) => m.id === senderId)
+        roomMsgs.push({
+          id: String(row.id),
+          channel_id: currentRoomSlug,
+          sender_id: senderId,
+          sender_name:
+            senderId === myId
+              ? myName
+              : String(row.sender_name ?? senderProfile?.full_name ?? 'Thành viên'),
+          content: raw,
+          file_url: row.file_url ? String(row.file_url) : null,
+          file_name: row.file_name ? String(row.file_name) : null,
+          created_at: String(row.created_at ?? new Date().toISOString()),
+        })
+      }
+    }
+
+    // Ghép Reply vào đúng Mail gốc
+    for (const rep of pendingReplies) {
+      const parent = mailMap.get(rep.parentId)
+      if (parent) {
+        parent.replies.push({ sender: rep.sender, time: rep.time, text: rep.text })
+      }
+    }
+
+    setMessages(roomMsgs)
+
+    const sortedMails = Array.from(mailMap.values()).reverse()
+    setEmails(sortedMails)
+    if (!selectedEmailId && sortedMails.length > 0) {
+      setSelectedEmailId(sortedMails[0].id)
     }
   }
 
-  async function loadOutlookEmails() {
-    const { data } = await supabase
+  // Ghi bản ghi chuẩn vào bảng messages (tương thích mọi schema Supabase)
+  async function insertMessageRecord(targetChannelId: string, payloadText: string) {
+    const { data, error } = await supabase
       .from('messages')
-      .select('*')
-      .eq('channel_id', 'outlook-mail-bus')
-      .order('created_at', { ascending: false })
+      .insert([{ channel_id: targetChannelId, user_id: myId, body: payloadText }])
+      .select()
+      .single()
 
-    if (data) {
-      const parsed: OutlookEmail[] = []
-      for (const row of data as Record<string, unknown>[]) {
-        const raw = String(row.content ?? '')
-        if (raw.startsWith(OUTLOOK_PREFIX)) {
-          try {
-            const obj = JSON.parse(raw.slice(OUTLOOK_PREFIX.length)) as OutlookEmail
-            obj.id = String(row.id)
-            parsed.push(obj)
-          } catch {}
-        }
-      }
-      setEmails(parsed)
-      if (!selectedEmailId && parsed.length > 0) {
-        setSelectedEmailId(parsed[0].id)
-      }
-    }
+    if (!error) return { data, error: null }
+
+    // Fallback nếu bảng dùng cột sender_id / content
+    const fallback = await supabase
+      .from('messages')
+      .insert([{ channel_id: targetChannelId, sender_id: myId, sender_name: myName, content: payloadText }])
+      .select()
+      .single()
+
+    return { data: fallback.data, error: fallback.error }
   }
 
+  // Gửi tin nhắn Teams Chat / DM 1-1
   async function handleSendChat(e: React.FormEvent) {
     e.preventDefault()
     if (!msgText.trim()) return
@@ -232,46 +381,62 @@ export function ChatPage() {
 
     const optimistic: ChatMessage = {
       id: `tmp-${Date.now()}`,
-      channel_id: currentRoomId,
+      channel_id: currentRoomSlug,
       sender_id: myId,
       sender_name: myName,
       content: text,
       created_at: new Date().toISOString(),
     }
     setMessages((prev) => [...prev, optimistic])
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
 
-    await supabase.from('messages').insert([
-      {
-        channel_id: currentRoomId,
-        sender_id: myId,
-        sender_name: myName,
-        content: text,
-      },
-    ])
+    const targetDbChannel = dbChannelsMap[currentRoomSlug] ?? generalBusId
+    const packet = `${CHAT_PACKET_PREFIX}${JSON.stringify({
+      roomSlug: currentRoomSlug,
+      senderId: myId,
+      senderName: myName,
+      text,
+    })}`
+
+    const { error } = await insertMessageRecord(targetDbChannel, packet)
+    if (error) {
+      alert('Không gửi được tin nhắn: ' + error.message)
+    } else {
+      void loadAllSyncedData()
+    }
   }
 
+  // Gửi file đính kèm trong Teams Chat / DM 1-1
   async function handleChatFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
     setUploadingChatFile(true)
-    const path = `chat/${currentRoomId}/${Date.now()}_${file.name}`
-    const { error } = await supabase.storage.from('documents').upload(path, file)
-    let publicUrl = ''
-    if (!error) {
-      const { data } = await supabase.storage.from('documents').createSignedUrl(path, 60 * 60 * 24)
-      publicUrl = data?.signedUrl ?? ''
+
+    const uploaded = await uploadAttachmentToStorage(`chat/${currentRoomSlug}`, file)
+    if (uploaded.error) {
+      alert(uploaded.error)
+      setUploadingChatFile(false)
+      e.target.value = ''
+      return
     }
 
-    await supabase.from('messages').insert([
-      {
-        channel_id: currentRoomId,
-        sender_id: myId,
-        sender_name: myName,
-        content: `📎 Đã gửi tệp đính kèm: ${file.name}`,
-        file_url: publicUrl || null,
-        file_name: file.name,
-      },
-    ])
+    const targetDbChannel = dbChannelsMap[currentRoomSlug] ?? generalBusId
+    const packet = `${CHAT_PACKET_PREFIX}${JSON.stringify({
+      roomSlug: currentRoomSlug,
+      senderId: myId,
+      senderName: myName,
+      text: `📎 Đã gửi tệp đính kèm: ${file.name}`,
+      fileUrl: uploaded.url,
+      filePath: uploaded.path,
+      fileName: file.name,
+    })}`
+
+    const { error } = await insertMessageRecord(targetDbChannel, packet)
+    if (error) {
+      alert('Không lưu được thông tin tệp đính kèm: ' + error.message)
+    } else {
+      void loadAllSyncedData()
+    }
     setUploadingChatFile(false)
     e.target.value = ''
   }
@@ -295,7 +460,6 @@ export function ChatPage() {
     setComposeOpen(true)
   }
 
-  // Toggle chọn/bỏ chọn phòng ban trong ô CC (hỗ trợ nút ALL)
   function toggleCcOption(option: string) {
     if (option === ALL_DEPTS_LABEL) {
       setSelectedCcList((prev) => (prev.includes(ALL_DEPTS_LABEL) ? [] : [ALL_DEPTS_LABEL]))
@@ -316,19 +480,23 @@ export function ChatPage() {
     return allOpts.filter((o) => o.toLowerCase().includes(q))
   }, [ccSearchQuery])
 
+  // Gửi Email hoặc Thư mời họp Outlook (kèm file đính kèm đồng bộ cho mọi tài khoản)
   async function handleSendOutlook(e: React.FormEvent) {
     e.preventDefault()
     if (!mailSubject.trim() || !mailBody.trim()) return
     setSendingMail(true)
 
     let uploadedUrl = ''
+    let uploadedPath = ''
     if (mailFile) {
-      const path = `outlook/${Date.now()}_${mailFile.name}`
-      const { error } = await supabase.storage.from('documents').upload(path, mailFile)
-      if (!error) {
-        const { data } = await supabase.storage.from('documents').createSignedUrl(path, 60 * 60 * 24)
-        uploadedUrl = data?.signedUrl ?? ''
+      const uploaded = await uploadAttachmentToStorage('outlook', mailFile)
+      if (uploaded.error) {
+        alert(uploaded.error)
+        setSendingMail(false)
+        return
       }
+      uploadedUrl = uploaded.url
+      uploadedPath = uploaded.path
     }
 
     const ccSummary = selectedCcList.join(', ')
@@ -345,6 +513,7 @@ export function ChatPage() {
       ccLabel: ccSummary,
       body: mailBody.trim(),
       attachmentName: mailFile?.name,
+      attachmentPath: uploadedPath || undefined,
       attachmentUrl: uploadedUrl || undefined,
       meetingGate: composeKind === 'meeting' ? meetingGate : undefined,
       meetingTime: composeKind === 'meeting' ? meetingTime : undefined,
@@ -354,14 +523,17 @@ export function ChatPage() {
       replies: [],
     }
 
-    await supabase.from('messages').insert([
-      {
-        channel_id: 'outlook-mail-bus',
-        sender_id: myId,
-        sender_name: myName,
-        content: `${OUTLOOK_PREFIX}${JSON.stringify(newMail)}`,
-      },
-    ])
+    const encodedMail = `${OUTLOOK_PREFIX}${JSON.stringify(newMail)}`
+    const { data: inserted, error } = await insertMessageRecord(generalBusId, encodedMail)
+
+    if (error) {
+      alert('Lỗi gửi Email lên hệ thống: ' + error.message)
+      setSendingMail(false)
+      return
+    }
+    if (inserted) {
+      newMail.id = String((inserted as Record<string, unknown>).id)
+    }
 
     setEmails((prev) => [newMail, ...prev])
     setSelectedEmailId(newMail.id)
@@ -373,33 +545,55 @@ export function ChatPage() {
     setComposeOpen(false)
   }
 
-  async function updateOutlookEmail(target: OutlookEmail, updater: (e: OutlookEmail) => OutlookEmail) {
-    const updated = updater(target)
-    setEmails((prev) => prev.map((item) => (item.id === target.id ? updated : item)))
-    if (!target.id.startsWith('mail-')) {
-      await supabase
-        .from('messages')
-        .update({ content: `${OUTLOOK_PREFIX}${JSON.stringify(updated)}` })
-        .eq('id', target.id)
-    }
-  }
-
-  function handleReplyOutlook(e: React.FormEvent) {
+  // Reply / Reply All (tạo bản ghi mới gắn parentId để không bao giờ bị chặn RLS)
+  async function handleReplyOutlook(e: React.FormEvent) {
     e.preventDefault()
     if (!replyText.trim() || !selectedEmail) return
     const text = replyText.trim()
     setReplyText('')
-    void updateOutlookEmail(selectedEmail, (mail) => ({
-      ...mail,
-      replies: [
-        ...mail.replies,
-        {
-          sender: `${myName} (${myDept})`,
-          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-          text,
-        },
-      ],
-    }))
+
+    const newReply = {
+      parentId: selectedEmail.id,
+      sender: `${myName} (${myDept})`,
+      time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' · Hôm nay',
+      text,
+    }
+
+    setEmails((prev) =>
+      prev.map((item) =>
+        item.id === selectedEmail.id
+          ? {
+              ...item,
+              replies: [...item.replies, { sender: newReply.sender, time: newReply.time, text: newReply.text }],
+            }
+          : item
+      )
+    )
+
+    const encodedReply = `${REPLY_PREFIX}${JSON.stringify(newReply)}`
+    const { error } = await insertMessageRecord(generalBusId, encodedReply)
+    if (error) {
+      alert('Không gửi được phản hồi: ' + error.message)
+    }
+  }
+
+  // Chấp nhận / Từ chối lịch họp
+  async function updateMeetingDecision(target: OutlookEmail, status: 'accepted' | 'declined') {
+    const decisionText =
+      status === 'accepted'
+        ? `✅ ĐÃ CHẤP NHẬN tham gia lịch họp (${target.meetingGate} · ${target.meetingTime})`
+        : `❌ TỪ CHỐI lịch họp (${target.meetingGate})`
+
+    setEmails((prev) => prev.map((item) => (item.id === target.id ? { ...item, meetingStatus: status } : item)))
+
+    const replyRecord = {
+      parentId: target.id,
+      sender: `${myName} (${myDept})`,
+      time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' · Hôm nay',
+      text: decisionText,
+    }
+    await insertMessageRecord(generalBusId, `${REPLY_PREFIX}${JSON.stringify(replyRecord)}`)
+    void loadAllSyncedData()
   }
 
   function startDirectMessage(userId: string) {
@@ -685,15 +879,14 @@ export function ChatPage() {
                           </span>
                         </div>
                         <p className="mt-0.5 whitespace-pre-line text-xs leading-relaxed text-slate-800">{m.content}</p>
-                        {m.file_url && (
-                          <a
-                            href={m.file_url}
-                            target="_blank"
-                            rel="noreferrer"
+                        {(m.file_path || m.file_url || m.file_name) && (
+                          <button
+                            type="button"
+                            onClick={() => void openStorageAttachment(m.file_path ?? undefined, m.file_url ?? undefined, m.file_name ?? undefined)}
                             className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-teal-700 hover:bg-slate-100"
                           >
-                            <FileText size={12} /> {m.file_name || 'Tải tệp đính kèm'}
-                          </a>
+                            <FileText size={12} /> {m.file_name || 'Mở tệp đính kèm'}
+                          </button>
                         )}
                         <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-400">
                           <button
@@ -851,6 +1044,7 @@ export function ChatPage() {
                           </span>
                         )}
                         <span className="truncate text-xs font-bold text-slate-800">{mail.subject}</span>
+                        {mail.attachmentName && <Paperclip size={11} className="shrink-0 text-sky-700" />}
                       </div>
                       <p className="mt-1 line-clamp-1 text-[11px] text-slate-500">{mail.body}</p>
                     </button>
@@ -865,13 +1059,38 @@ export function ChatPage() {
               <>
                 <div className="space-y-4 overflow-y-auto">
                   <div className="space-y-2 border-b border-slate-100 pb-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {selectedEmail.kind === 'meeting' && (
-                        <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-800">
-                          {selectedEmail.tag}
-                        </span>
-                      )}
-                      <h2 className="text-base font-bold text-slate-900">{selectedEmail.subject}</h2>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedEmail.kind === 'meeting' && (
+                          <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-800">
+                            {selectedEmail.tag}
+                          </span>
+                        )}
+                        <h2 className="text-base font-bold text-slate-900">{selectedEmail.subject}</h2>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyText(`@${selectedEmail.fromName}: `)
+                            document.getElementById('outlook-reply-input')?.focus()
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Reply size={12} /> Reply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplyText(`@All (${selectedEmail.toLabel}): `)
+                            document.getElementById('outlook-reply-input')?.focus()
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                        >
+                          <Reply size={12} /> Reply All
+                        </button>
+                      </div>
                     </div>
 
                     <div className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
@@ -899,9 +1118,7 @@ export function ChatPage() {
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() =>
-                              void updateOutlookEmail(selectedEmail, (e) => ({ ...e, meetingStatus: 'accepted' }))
-                            }
+                            onClick={() => void updateMeetingDecision(selectedEmail, 'accepted')}
                             className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${
                               selectedEmail.meetingStatus === 'accepted'
                                 ? 'bg-emerald-600 text-white'
@@ -912,9 +1129,7 @@ export function ChatPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              void updateOutlookEmail(selectedEmail, (e) => ({ ...e, meetingStatus: 'declined' }))
-                            }
+                            onClick={() => void updateMeetingDecision(selectedEmail, 'declined')}
                             className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${
                               selectedEmail.meetingStatus === 'declined'
                                 ? 'bg-rose-600 text-white'
@@ -933,20 +1148,21 @@ export function ChatPage() {
                   </div>
 
                   {selectedEmail.attachmentName && (
-                    <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void openStorageAttachment(
+                          selectedEmail.attachmentPath,
+                          selectedEmail.attachmentUrl,
+                          selectedEmail.attachmentName
+                        )
+                      }
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100"
+                    >
                       <Paperclip size={13} className="text-sky-700" />
                       <span>{selectedEmail.attachmentName}</span>
-                      {selectedEmail.attachmentUrl && (
-                        <a
-                          href={selectedEmail.attachmentUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="ml-2 text-sky-700 hover:underline"
-                        >
-                          Tải tệp →
-                        </a>
-                      )}
-                    </div>
+                      <span className="ml-2 text-sky-700 underline">Mở / Tải tệp →</span>
+                    </button>
                   )}
 
                   {selectedEmail.replies.length > 0 && (
@@ -969,6 +1185,7 @@ export function ChatPage() {
 
                 <form onSubmit={handleReplyOutlook} className="mt-4 flex gap-2 border-t border-slate-200 pt-3">
                   <input
+                    id="outlook-reply-input"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder="Nhập phản hồi chính thức vào luồng thư này..."
@@ -1031,8 +1248,7 @@ export function ChatPage() {
               </button>
             </div>
 
-            {/* HÀNG 1: GỬI TỚI (TO) & ĐỒNG KÍNH GỬI (CC - DROPDOWN TÌM KIẾM + ALL) */}
-            <div className="grid gap-3 sm:grid-cols-2 text-xs">
+            <div className="grid gap-3 text-xs sm:grid-cols-2">
               <div>
                 <label className="mb-1 block font-bold text-slate-700">Gửi tới (To)</label>
                 <select
@@ -1049,7 +1265,6 @@ export function ChatPage() {
                 </select>
               </div>
 
-              {/* Dropdown tìm kiếm phòng ban & ALL cho ô CC */}
               <div className="relative">
                 <label className="mb-1 block font-bold text-slate-700">Đồng kính gửi (Cc)</label>
                 <div
@@ -1132,9 +1347,8 @@ export function ChatPage() {
               </div>
             </div>
 
-            {/* Khung đặt lịch họp (nếu chọn Thư mời họp) */}
             {composeKind === 'meeting' && (
-              <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 sm:grid-cols-3 text-xs">
+              <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block font-bold text-amber-950">Mốc cổng</label>
                   <select
@@ -1167,7 +1381,6 @@ export function ChatPage() {
               </div>
             )}
 
-            {/* HÀNG 2: TIÊU ĐỀ THƯ (ĐÃ BỎ MỤC PHÂN LOẠI) */}
             <div className="text-xs">
               <label className="mb-1 block font-bold text-slate-700">Tiêu đề thư *</label>
               <input
@@ -1179,7 +1392,6 @@ export function ChatPage() {
               />
             </div>
 
-            {/* HÀNG 3: NỘI DUNG CHI TIẾT */}
             <div className="text-xs">
               <label className="mb-1 block font-bold text-slate-700">Nội dung chi tiết *</label>
               <textarea
