@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Calendar,
   Check,
+  ChevronDown,
   FileText,
-  FolderKanban,
   Hash,
   Inbox,
   Mail,
@@ -13,9 +13,7 @@ import {
   Reply,
   Search,
   Send,
-  Trash2,
   User,
-  Users,
   Video,
   X,
 } from 'lucide-react'
@@ -79,6 +77,16 @@ const DEFAULT_CHANNELS: ChannelItem[] = [
   { id: 'du-an-line-3', name: 'Mở rộng dây chuyền +30% sản lượng', type: 'project' },
 ]
 
+const DEPT_MAIL_OPTIONS = [
+  'Phòng Sản xuất (SX)',
+  'Phòng Kỹ thuật (KT)',
+  'Phòng Chất lượng (QC)',
+  'Phòng An toàn (EHS)',
+  'Phòng Nhân sự (HR)',
+  'Phòng Tài chính (TC)',
+]
+
+const ALL_DEPTS_LABEL = 'ALL (Toàn bộ 6 phòng ban)'
 const OUTLOOK_PREFIX = '__OUTLOOK_JSON__:'
 
 export function ChatPage() {
@@ -88,12 +96,9 @@ export function ChatPage() {
   const myName = profile?.full_name ?? 'Thành viên'
   const myDept = profile?.departments?.name ?? 'Vận hành'
 
-  // Chuyển đổi giữa 2 hệ thống độc lập: Teams Chat vs Outlook Mail
   const [commMode, setCommMode] = useState<'teams' | 'outlook'>('teams')
 
-  // =========================================================================
-  // STATE CHO TEAMS CHAT (KÊNH + PHÒNG BAN + DM CÁ NHÂN 1-1)
-  // =========================================================================
+  // Teams Chat & DM state
   const [channels, setChannels] = useState<ChannelItem[]>(DEFAULT_CHANNELS)
   const [activeChannelId, setActiveChannelId] = useState<string>('general-factory')
   const [activeDmUser, setActiveDmUser] = useState<MemberUser | null>(null)
@@ -106,9 +111,7 @@ export function ChatPage() {
   const chatFileRef = useRef<HTMLInputElement | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
-  // =========================================================================
-  // STATE CHO OUTLOOK MAIL & CALENDAR MEETING
-  // =========================================================================
+  // Outlook Mail & Calendar Meeting state
   const [mailFolder, setMailFolder] = useState<'inbox' | 'sent' | 'meetings'>('inbox')
   const [emails, setEmails] = useState<OutlookEmail[]>([])
   const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null)
@@ -119,8 +122,9 @@ export function ChatPage() {
   const [composeOpen, setComposeOpen] = useState(false)
   const [composeKind, setComposeKind] = useState<'mail' | 'meeting'>('mail')
   const [mailTo, setMailTo] = useState('Phòng Kỹ thuật (KT)')
-  const [mailCc, setMailCc] = useState('Phòng Tài chính (TC)')
-  const [mailTag, setMailTag] = useState('[Đề xuất A3]')
+  const [selectedCcList, setSelectedCcList] = useState<string[]>(['Phòng Tài chính (TC)'])
+  const [ccDropdownOpen, setCcDropdownOpen] = useState(false)
+  const [ccSearchQuery, setCcSearchQuery] = useState('')
   const [mailSubject, setMailSubject] = useState('')
   const [mailBody, setMailBody] = useState('')
   const [mailFile, setMailFile] = useState<File | null>(null)
@@ -129,14 +133,12 @@ export function ChatPage() {
   const [meetingRoom, setMeetingRoom] = useState('Kênh Hội Chẩn #general-factory')
   const [sendingMail, setSendingMail] = useState(false)
 
-  // Tạo ID phòng chat DM 1-1 cố định giữa 2 cá nhân
   function buildDmRoomId(uid1: string, uid2: string) {
     return `dm_${[uid1, uid2].sort().join('_')}`
   }
 
   const currentRoomId = activeDmUser ? buildDmRoomId(myId, activeDmUser.id) : activeChannelId
 
-  // Tải danh sách nhân sự toàn nhà máy (để chọn DM riêng & gửi Outlook Mail)
   useEffect(() => {
     async function loadMembers() {
       const { data } = await supabase
@@ -154,7 +156,6 @@ export function ChatPage() {
     if (profile?.id) void loadMembers()
   }, [profile?.id, myId])
 
-  // Tải tin nhắn của phòng chat hiện tại + đồng bộ các Email Outlook lưu qua kênh hệ thống
   useEffect(() => {
     void loadRoomMessages()
     void loadOutlookEmails()
@@ -223,7 +224,6 @@ export function ChatPage() {
     }
   }
 
-  // Gửi tin nhắn Teams Chat (hoặc DM 1-1)
   async function handleSendChat(e: React.FormEvent) {
     e.preventDefault()
     if (!msgText.trim()) return
@@ -250,7 +250,6 @@ export function ChatPage() {
     ])
   }
 
-  // Gửi file đính kèm trong Teams Chat / DM
   async function handleChatFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
@@ -284,17 +283,39 @@ export function ChatPage() {
     }
   }
 
-  // Chuyển tiếp nhanh 1 tin nhắn Chat thành Email chính thức trong Outlook
   function promoteChatToOutlook(m: ChatMessage) {
     setComposeKind('mail')
-    setMailTag('[Chuyển từ Chat]')
-    setMailSubject(`Xác nhận nội dung trao đổi từ ${activeDmUser ? `DM với ${activeDmUser.full_name}` : `#${activeChannelId}`}`)
-    setMailBody(`Kính gửi các bộ phận liên quan,\n\nĐề nghị xác nhận chính thức nội dung đã trao đổi:\n"${m.content}" — (${m.sender_name})\n\nTrân trọng,\n${myName} (${myDept})`)
+    setMailSubject(
+      `Xác nhận nội dung trao đổi từ ${activeDmUser ? `DM với ${activeDmUser.full_name}` : `#${activeChannelId}`}`
+    )
+    setMailBody(
+      `Kính gửi các bộ phận liên quan,\n\nĐề nghị xác nhận chính thức nội dung đã trao đổi:\n"${m.content}" — (${m.sender_name})\n\nTrân trọng,\n${myName} (${myDept})`
+    )
     setCommMode('outlook')
     setComposeOpen(true)
   }
 
-  // Gửi Email hoặc Lời mời họp Outlook (có hỗ trợ đính kèm file)
+  // Toggle chọn/bỏ chọn phòng ban trong ô CC (hỗ trợ nút ALL)
+  function toggleCcOption(option: string) {
+    if (option === ALL_DEPTS_LABEL) {
+      setSelectedCcList((prev) => (prev.includes(ALL_DEPTS_LABEL) ? [] : [ALL_DEPTS_LABEL]))
+      return
+    }
+    setSelectedCcList((prev) => {
+      const withoutAll = prev.filter((x) => x !== ALL_DEPTS_LABEL)
+      return withoutAll.includes(option)
+        ? withoutAll.filter((x) => x !== option)
+        : [...withoutAll, option]
+    })
+  }
+
+  const filteredCcOptions = useMemo(() => {
+    const allOpts = [ALL_DEPTS_LABEL, ...DEPT_MAIL_OPTIONS]
+    if (!ccSearchQuery.trim()) return allOpts
+    const q = ccSearchQuery.toLowerCase()
+    return allOpts.filter((o) => o.toLowerCase().includes(q))
+  }, [ccSearchQuery])
+
   async function handleSendOutlook(e: React.FormEvent) {
     e.preventDefault()
     if (!mailSubject.trim() || !mailBody.trim()) return
@@ -310,16 +331,18 @@ export function ChatPage() {
       }
     }
 
+    const ccSummary = selectedCcList.join(', ')
+
     const newMail: OutlookEmail = {
       id: `mail-${Date.now()}`,
       kind: composeKind,
-      tag: composeKind === 'meeting' ? '[Lịch họp]' : mailTag,
+      tag: composeKind === 'meeting' ? '[Lịch họp]' : '[Email]',
       subject: mailSubject.trim(),
       fromId: myId,
       fromName: myName,
       fromDept: myDept,
       toLabel: mailTo,
-      ccLabel: mailCc,
+      ccLabel: ccSummary,
       body: mailBody.trim(),
       attachmentName: mailFile?.name,
       attachmentUrl: uploadedUrl || undefined,
@@ -345,11 +368,11 @@ export function ChatPage() {
     setMailSubject('')
     setMailBody('')
     setMailFile(null)
+    setCcDropdownOpen(false)
     setSendingMail(false)
     setComposeOpen(false)
   }
 
-  // Phản hồi chuỗi thư Outlook hoặc Chấp nhận/Từ chối lịch họp
   async function updateOutlookEmail(target: OutlookEmail, updater: (e: OutlookEmail) => OutlookEmail) {
     const updated = updater(target)
     setEmails((prev) => prev.map((item) => (item.id === target.id ? updated : item)))
@@ -406,7 +429,7 @@ export function ChatPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 pb-8">
-      {/* THANH CHUYỂN ĐỔI COMMUNICATION CHANNEL: TEAMS CHAT VS OUTLOOK MAIL */}
+      {/* HEADER COMMUNICATION CHANNEL */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-2xs">
         <div className="flex items-center gap-2.5">
           <h1 className="text-lg font-bold text-slate-900">Communication Channel</h1>
@@ -439,15 +462,11 @@ export function ChatPage() {
         </div>
       </div>
 
-      {/* =====================================================================
-          CHẾ ĐỘ 1: TEAMS CHAT (KÊNH CHUNG + 6 PHÒNG BAN + DỰ ÁN + DM CÁ NHÂN)
-      ===================================================================== */}
+      {/* CHẾ ĐỘ 1: TEAMS CHAT & DM CÁ NHÂN */}
       {commMode === 'teams' && (
         <div className="grid min-h-[580px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:grid-cols-12">
-          {/* CỘT TRÁI: KÊNH PHÒNG BAN & DANH SÁCH DM CÁ NHÂN */}
           <aside className="flex flex-col justify-between border-b border-slate-200 bg-slate-50/70 p-4 lg:col-span-3 lg:border-b-0 lg:border-r">
             <div className="space-y-4">
-              {/* Kênh chung */}
               <div>
                 <div className="mb-1.5 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                   Kênh chung
@@ -474,7 +493,6 @@ export function ChatPage() {
                   })}
               </div>
 
-              {/* 6 Kênh Phòng ban */}
               <div>
                 <div className="mb-1.5 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                   Phòng ban
@@ -503,7 +521,6 @@ export function ChatPage() {
                 </div>
               </div>
 
-              {/* Kênh Dự án */}
               <div>
                 <div className="mb-1.5 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                   Dự án
@@ -531,7 +548,6 @@ export function ChatPage() {
                   })}
               </div>
 
-              {/* MỤC TIN NHẮN RIÊNG (DM CÁ NHÂN 1-1) */}
               <div className="border-t border-slate-200 pt-3">
                 <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] font-extrabold uppercase tracking-wider text-teal-700">
                   <span>Tin nhắn riêng (DM 1-1)</span>
@@ -563,7 +579,6 @@ export function ChatPage() {
                   })}
                 </div>
 
-                {/* Dropdown chọn bất kỳ cá nhân nào để mở DM riêng */}
                 <select
                   value={activeDmUser?.id ?? ''}
                   onChange={(e) => {
@@ -582,7 +597,6 @@ export function ChatPage() {
               </div>
             </div>
 
-            {/* Admin tạo kênh mới */}
             {isAdmin && (
               <form
                 onSubmit={(e) => {
@@ -613,9 +627,7 @@ export function ChatPage() {
             )}
           </aside>
 
-          {/* CỘT PHẢI: LUỒNG TIN NHẮN TEAMS / DM CÁ NHÂN */}
           <div className="flex flex-col justify-between lg:col-span-9">
-            {/* Header phòng chat */}
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
               <div className="flex items-center gap-2">
                 {activeDmUser ? (
@@ -624,9 +636,7 @@ export function ChatPage() {
                       {activeDmUser.full_name.slice(0, 2).toUpperCase()}
                     </span>
                     <div>
-                      <div className="text-sm font-bold text-slate-900">
-                        DM riêng: {activeDmUser.full_name}
-                      </div>
+                      <div className="text-sm font-bold text-slate-900">DM riêng: {activeDmUser.full_name}</div>
                       <div className="text-[11px] text-slate-500">
                         Phòng {activeDmUser.departments?.name ?? 'Vận hành'} · Chỉ 2 người nhìn thấy
                       </div>
@@ -649,11 +659,11 @@ export function ChatPage() {
               </button>
             </div>
 
-            {/* Danh sách tin nhắn */}
             <div className="max-h-[430px] flex-1 space-y-3 overflow-y-auto p-5">
               {messages.length === 0 ? (
                 <div className="py-16 text-center text-xs text-slate-400">
-                  Chưa có tin nhắn nào trong {activeDmUser ? `cuộc trò chuyện riêng với ${activeDmUser.full_name}` : `#${activeChannelId}`}.
+                  Chưa có tin nhắn nào trong{' '}
+                  {activeDmUser ? `cuộc trò chuyện riêng với ${activeDmUser.full_name}` : `#${activeChannelId}`}.
                 </div>
               ) : (
                 messages.map((m) => {
@@ -711,14 +721,8 @@ export function ChatPage() {
               <div ref={bottomRef} />
             </div>
 
-            {/* Khung nhập tin nhắn + Đính kèm File */}
             <form onSubmit={handleSendChat} className="flex items-center gap-2 border-t border-slate-200 p-3.5">
-              <input
-                ref={chatFileRef}
-                type="file"
-                onChange={handleChatFileUpload}
-                className="hidden"
-              />
+              <input ref={chatFileRef} type="file" onChange={handleChatFileUpload} className="hidden" />
               <button
                 type="button"
                 disabled={uploadingChatFile}
@@ -748,12 +752,9 @@ export function ChatPage() {
         </div>
       )}
 
-      {/* =====================================================================
-          CHẾ ĐỘ 2: OUTLOOK MAIL & CALENDAR MEETING (HOẠT ĐỘNG NHƯ OUTLOOK THẬT)
-      ===================================================================== */}
+      {/* CHẾ ĐỘ 2: OUTLOOK MAIL & LỊCH HỌP */}
       {commMode === 'outlook' && (
         <div className="grid min-h-[580px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:grid-cols-12">
-          {/* Cột 1: Thanh điều hướng Outlook (Soạn thư + Inbox + Sent + Lịch họp) */}
           <aside className="space-y-3 border-b border-slate-200 bg-slate-50/80 p-4 lg:col-span-2 lg:border-b-0 lg:border-r">
             <button
               type="button"
@@ -781,7 +782,12 @@ export function ChatPage() {
               {[
                 { id: 'inbox', label: 'Hộp thư đến', icon: Inbox, count: emails.length },
                 { id: 'sent', label: 'Thư đã gửi', icon: Send, count: emails.filter((e) => e.fromId === myId).length },
-                { id: 'meetings', label: 'Lịch họp hội chẩn', icon: Video, count: emails.filter((e) => e.kind === 'meeting').length },
+                {
+                  id: 'meetings',
+                  label: 'Lịch họp hội chẩn',
+                  icon: Video,
+                  count: emails.filter((e) => e.kind === 'meeting').length,
+                },
               ].map((item) => {
                 const Icon = item.icon
                 const active = mailFolder === item.id
@@ -804,7 +810,6 @@ export function ChatPage() {
             </nav>
           </aside>
 
-          {/* Cột 2: Danh sách Email / Lời mời họp */}
           <div className="flex flex-col border-b border-slate-200 lg:col-span-4 lg:border-b-0 lg:border-r">
             <div className="border-b border-slate-200 p-3">
               <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5">
@@ -840,15 +845,11 @@ export function ChatPage() {
                         <span className="shrink-0 text-[10px] text-slate-400">{mail.createdAt}</span>
                       </div>
                       <div className="mt-1 flex items-center gap-1.5">
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
-                            mail.kind === 'meeting'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-sky-100 text-sky-800'
-                          }`}
-                        >
-                          {mail.tag}
-                        </span>
+                        {mail.kind === 'meeting' && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                            {mail.tag}
+                          </span>
+                        )}
                         <span className="truncate text-xs font-bold text-slate-800">{mail.subject}</span>
                       </div>
                       <p className="mt-1 line-clamp-1 text-[11px] text-slate-500">{mail.body}</p>
@@ -859,20 +860,21 @@ export function ChatPage() {
             </div>
           </div>
 
-          {/* Cột 3: Khung Đọc Thư & Phản Hồi / Chấp Nhận Lịch Họp (Outlook Reading Pane) */}
           <div className="flex flex-col justify-between p-5 lg:col-span-6">
             {selectedEmail ? (
               <>
                 <div className="space-y-4 overflow-y-auto">
                   <div className="space-y-2 border-b border-slate-100 pb-4">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-800">
-                        {selectedEmail.tag}
-                      </span>
+                      {selectedEmail.kind === 'meeting' && (
+                        <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-800">
+                          {selectedEmail.tag}
+                        </span>
+                      )}
                       <h2 className="text-base font-bold text-slate-900">{selectedEmail.subject}</h2>
                     </div>
 
-                    <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
+                    <div className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
                       <div>
                         <b className="text-slate-800">Từ:</b> {selectedEmail.fromName} ({selectedEmail.fromDept})
                       </div>
@@ -886,7 +888,6 @@ export function ChatPage() {
                       )}
                     </div>
 
-                    {/* Thẻ Lịch họp Outlook nếu thư này là Meeting Invite */}
                     {selectedEmail.kind === 'meeting' && (
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/80 p-3.5 text-xs">
                         <div className="space-y-1">
@@ -927,12 +928,10 @@ export function ChatPage() {
                     )}
                   </div>
 
-                  {/* Nội dung thư chính */}
                   <div className="whitespace-pre-line text-xs leading-relaxed text-slate-800">
                     {selectedEmail.body}
                   </div>
 
-                  {/* Tệp đính kèm trong Email */}
                   {selectedEmail.attachmentName && (
                     <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
                       <Paperclip size={13} className="text-sky-700" />
@@ -950,7 +949,6 @@ export function ChatPage() {
                     </div>
                   )}
 
-                  {/* Chuỗi phản hồi (Email Thread) */}
                   {selectedEmail.replies.length > 0 && (
                     <div className="space-y-2 border-t border-slate-100 pt-3">
                       <div className="text-[11px] font-extrabold uppercase text-slate-400">
@@ -969,7 +967,6 @@ export function ChatPage() {
                   )}
                 </div>
 
-                {/* Khung Reply nhanh cuối thư */}
                 <form onSubmit={handleReplyOutlook} className="mt-4 flex gap-2 border-t border-slate-200 pt-3">
                   <input
                     value={replyText}
@@ -1022,39 +1019,120 @@ export function ChatPage() {
                   📅 Thư mời họp (Meeting)
                 </button>
               </div>
-              <button type="button" onClick={() => setComposeOpen(false)} className="text-slate-400 hover:text-slate-700">
+              <button
+                type="button"
+                onClick={() => {
+                  setComposeOpen(false)
+                  setCcDropdownOpen(false)
+                }}
+                className="text-slate-400 hover:text-slate-700"
+              >
                 <X size={18} />
               </button>
             </div>
 
+            {/* HÀNG 1: GỬI TỚI (TO) & ĐỒNG KÍNH GỬI (CC - DROPDOWN TÌM KIẾM + ALL) */}
             <div className="grid gap-3 sm:grid-cols-2 text-xs">
               <div>
                 <label className="mb-1 block font-bold text-slate-700">Gửi tới (To)</label>
                 <select
                   value={mailTo}
                   onChange={(e) => setMailTo(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 font-semibold"
+                  className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-semibold text-slate-900"
                 >
-                  <option>Toàn nhà máy (6 Phòng ban)</option>
-                  <option>Phòng Sản xuất (SX)</option>
-                  <option>Phòng Kỹ thuật (KT)</option>
-                  <option>Phòng Chất lượng (QC)</option>
-                  <option>Phòng An toàn (EHS)</option>
-                  <option>Phòng Nhân sự (HR)</option>
-                  <option>Phòng Tài chính (TC)</option>
+                  <option value={ALL_DEPTS_LABEL}>{ALL_DEPTS_LABEL}</option>
+                  {DEPT_MAIL_OPTIONS.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div>
+
+              {/* Dropdown tìm kiếm phòng ban & ALL cho ô CC */}
+              <div className="relative">
                 <label className="mb-1 block font-bold text-slate-700">Đồng kính gửi (Cc)</label>
-                <input
-                  value={mailCc}
-                  onChange={(e) => setMailCc(e.target.value)}
-                  placeholder="VD: Phòng Tài chính, Admin..."
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
-                />
+                <div
+                  onClick={() => setCcDropdownOpen((v) => !v)}
+                  className="flex min-h-10 cursor-pointer flex-wrap items-center justify-between gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200"
+                >
+                  <div className="flex flex-wrap items-center gap-1">
+                    {selectedCcList.length === 0 ? (
+                      <span className="text-slate-400">Chọn phòng ban hoặc ALL...</span>
+                    ) : (
+                      selectedCcList.map((item) => (
+                        <span
+                          key={item}
+                          className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-900"
+                        >
+                          <span>{item === ALL_DEPTS_LABEL ? 'ALL (6 phòng)' : item}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleCcOption(item)
+                            }}
+                            className="text-sky-700 hover:text-rose-600"
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <ChevronDown size={14} className="shrink-0 text-slate-400" />
+                </div>
+
+                {ccDropdownOpen && (
+                  <div className="absolute left-0 right-0 z-30 mt-1 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                    <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+                      <Search size={12} className="text-slate-400" />
+                      <input
+                        autoFocus
+                        value={ccSearchQuery}
+                        onChange={(e) => setCcSearchQuery(e.target.value)}
+                        placeholder="Tìm phòng ban (KT, SX, QC, ALL)..."
+                        className="w-full bg-transparent text-xs focus:outline-none"
+                      />
+                    </div>
+                    <div className="max-h-44 space-y-0.5 overflow-y-auto">
+                      {filteredCcOptions.map((opt) => {
+                        const checked = selectedCcList.includes(opt)
+                        const isAll = opt === ALL_DEPTS_LABEL
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => toggleCcOption(opt)}
+                            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                              checked
+                                ? 'bg-sky-50 font-bold text-sky-900'
+                                : isAll
+                                  ? 'font-bold text-teal-800 hover:bg-slate-100'
+                                  : 'text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            <span>{opt}</span>
+                            {checked && <Check size={13} className="text-sky-700" />}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="mt-1.5 flex justify-end border-t border-slate-100 pt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCcDropdownOpen(false)}
+                        className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white"
+                      >
+                        Xong
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
+            {/* Khung đặt lịch họp (nếu chọn Thư mời họp) */}
             {composeKind === 'meeting' && (
               <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 sm:grid-cols-3 text-xs">
                 <div>
@@ -1089,34 +1167,19 @@ export function ChatPage() {
               </div>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-12 text-xs">
-              {composeKind === 'mail' && (
-                <div className="sm:col-span-4">
-                  <label className="mb-1 block font-bold text-slate-700">Phân loại</label>
-                  <select
-                    value={mailTag}
-                    onChange={(e) => setMailTag(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-2 font-bold text-sky-800"
-                  >
-                    <option>[Yêu cầu dữ liệu]</option>
-                    <option>[Đề xuất A3]</option>
-                    <option>[Thẩm định ngân sách]</option>
-                    <option>[Phê duyệt EHS-QC]</option>
-                  </select>
-                </div>
-              )}
-              <div className={composeKind === 'mail' ? 'sm:col-span-8' : 'sm:col-span-12'}>
-                <label className="mb-1 block font-bold text-slate-700">Tiêu đề thư *</label>
-                <input
-                  required
-                  value={mailSubject}
-                  onChange={(e) => setMailSubject(e.target.value)}
-                  placeholder="VD: Đề xuất hiệu chuẩn cảm biến ST-03 & dự toán chi phí..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-semibold"
-                />
-              </div>
+            {/* HÀNG 2: TIÊU ĐỀ THƯ (ĐÃ BỎ MỤC PHÂN LOẠI) */}
+            <div className="text-xs">
+              <label className="mb-1 block font-bold text-slate-700">Tiêu đề thư *</label>
+              <input
+                required
+                value={mailSubject}
+                onChange={(e) => setMailSubject(e.target.value)}
+                placeholder="VD: Đề xuất hiệu chuẩn cảm biến ST-03 & dự toán chi phí..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-900"
+              />
             </div>
 
+            {/* HÀNG 3: NỘI DUNG CHI TIẾT */}
             <div className="text-xs">
               <label className="mb-1 block font-bold text-slate-700">Nội dung chi tiết *</label>
               <textarea
