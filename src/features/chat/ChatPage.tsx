@@ -101,19 +101,18 @@ async function uploadAttachmentToStorage(
 ): Promise<{ path: string; url: string; error?: string }> {
   const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
   const path = `${folder}/${safeName}`
-  const candidateBuckets = ['documents', 'attachments', 'public']
+  const bucket = 'documents'
 
-  for (const bucket of candidateBuckets) {
-    const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true })
-    if (!error) {
-      const { data: signed } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60 * 24 * 7)
-      const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path)
-      return {
-        path: `${bucket}:${path}`,
-        url: signed?.signedUrl || pub?.publicUrl || '',
-      }
-    }
+  const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true })
+  if (error) {
+    return { path: '', url: '', error: `Lỗi tải tệp (${error.message}). Kiểm tra lại quyền bucket documents.` }
   }
+  const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path)
+  return {
+    path: `${bucket}:${path}`,
+    url: pub?.publicUrl || '',
+  }
+}
   return { path: '', url: '', error: 'Chưa cấu hình bucket lưu trữ (documents) trên Supabase Storage.' }
 }
 
@@ -411,7 +410,10 @@ export function ChatPage() {
     const file = e.target.files?.[0]
     if (!file) return
     setUploadingChatFile(true)
-
+    if (mailFile && mailFile.size > 10 * 1024 * 1024) {
+  alert('Tệp đính kèm tối đa 10 MB để đảm bảo tốc độ gửi nhanh cho cả 50 người.')
+  return
+}
     const uploaded = await uploadAttachmentToStorage(`chat/${currentRoomSlug}`, file)
     if (uploaded.error) {
       alert(uploaded.error)
@@ -480,12 +482,16 @@ export function ChatPage() {
     return allOpts.filter((o) => o.toLowerCase().includes(q))
   }, [ccSearchQuery])
 
+  
   // Gửi Email hoặc Thư mời họp Outlook (kèm file đính kèm đồng bộ cho mọi tài khoản)
   async function handleSendOutlook(e: React.FormEvent) {
     e.preventDefault()
     if (!mailSubject.trim() || !mailBody.trim()) return
     setSendingMail(true)
-
+    if (mailFile && mailFile.size > 10 * 1024 * 1024) {
+  alert('Tệp đính kèm tối đa 10 MB để đảm bảo tốc độ gửi nhanh cho cả 50 người.')
+  return
+}
     let uploadedUrl = ''
     let uploadedPath = ''
     if (mailFile) {
