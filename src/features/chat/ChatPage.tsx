@@ -94,7 +94,7 @@ const OUTLOOK_PREFIX = '__OUTLOOK_JSON__:'
 const REPLY_PREFIX = '__OUTLOOK_REPLY__:'
 const CHAT_PACKET_PREFIX = '__CHAT_PKT__:'
 
-// Helper: Upload file lên Supabase Storage (tự thử các bucket phổ biến & trả về đường dẫn chuẩn)
+// Upload thẳng 1 request vào bucket documents (tốc độ < 1s)
 async function uploadAttachmentToStorage(
   folder: string,
   file: File
@@ -113,10 +113,8 @@ async function uploadAttachmentToStorage(
     url: pub?.publicUrl || '',
   }
 }
-  return { path: '', url: '', error: 'Chưa cấu hình bucket lưu trữ (documents) trên Supabase Storage.' }
-}
 
-// Helper: Mở hoặc tải file đính kèm từ path đã lưu (tạo signed URL mới mỗi lần bấm để không bao giờ hết hạn)
+// Mở hoặc tải file đính kèm từ path đã lưu (tạo signed URL mới mỗi lần bấm)
 async function openStorageAttachment(storagePath?: string, fallbackUrl?: string, fileName?: string) {
   if (storagePath && storagePath.includes(':')) {
     const [bucket, ...rest] = storagePath.split(':')
@@ -186,7 +184,7 @@ export function ChatPage() {
 
   const currentRoomSlug = activeDmUser ? buildDmRoomId(myId, activeDmUser.id) : activeChannelId
 
-  // 1. Ánh xạ kênh thật trên Supabase (để tránh lỗi khóa ngoại UUID của channel_id)
+  // 1. Ánh xạ kênh thật trên Supabase
   useEffect(() => {
     async function initChannelsAndMembers() {
       const [{ data: chRows }, { data: profRows }] = await Promise.all([
@@ -219,7 +217,7 @@ export function ChatPage() {
     if (profile?.id) void initChannelsAndMembers()
   }, [profile?.id, myId])
 
-  // 2. Đồng bộ Realtime + Tự động làm mới mỗi 4 giây để mọi người luôn nhận đủ tin & file
+  // 2. Đồng bộ Realtime + Polling dự phòng 15 giây (giảm tải cho 50 users đồng thời)
   useEffect(() => {
     if (!profile?.id) return
     void loadAllSyncedData()
@@ -233,7 +231,7 @@ export function ChatPage() {
 
     const timer = setInterval(() => {
       void loadAllSyncedData()
-    }, 4000)
+    }, 15000)
 
     return () => {
       clearInterval(timer)
@@ -242,25 +240,25 @@ export function ChatPage() {
   }, [profile?.id, currentRoomSlug, generalBusId, dbChannelsMap, members])
 
   async function loadAllSyncedData() {
-    // Tải toàn bộ messages từ kênh chính/hệ thống để phân tách sạch: Chat kênh, DM 1-1 và Outlook Mail
     const targetDbChannel = dbChannelsMap[currentRoomSlug] ?? generalBusId
 
     const { data } = await supabase
       .from('messages')
       .select('*')
       .in('channel_id', Array.from(new Set([targetDbChannel, generalBusId])))
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
+      .limit(120)
 
     if (!data) return
 
+    const chronological = [...data].reverse()
     const roomMsgs: ChatMessage[] = []
     const mailMap = new Map<string, OutlookEmail>()
     const pendingReplies: { parentId: string; sender: string; time: string; text: string }[] = []
 
-    for (const row of data as Record<string, unknown>[]) {
+    for (const row of chronological as Record<string, unknown>[]) {
       const raw = String(row.body ?? row.content ?? '')
 
-      // A. Gói Outlook Mail gốc
       if (raw.startsWith(OUTLOOK_PREFIX)) {
         try {
           const obj = JSON.parse(raw.slice(OUTLOOK_PREFIX.length)) as OutlookEmail
@@ -271,7 +269,6 @@ export function ChatPage() {
         continue
       }
 
-      // B. Gói Reply của Outlook Mail
       if (raw.startsWith(REPLY_PREFIX)) {
         try {
           const rep = JSON.parse(raw.slice(REPLY_PREFIX.length)) as {
@@ -285,7 +282,6 @@ export function ChatPage() {
         continue
       }
 
-      // C. Gói tin nhắn Teams Chat / DM 1-1 có gắn metadata phòng & file
       if (raw.startsWith(CHAT_PACKET_PREFIX)) {
         try {
           const pkt = JSON.parse(raw.slice(CHAT_PACKET_PREFIX.length)) as {
@@ -314,7 +310,6 @@ export function ChatPage() {
         continue
       }
 
-      // D. Tin nhắn văn bản thuần cũ trong đúng kênh đang mở
       if (String(row.channel_id) === String(targetDbChannel) && !activeDmUser) {
         const senderId = String(row.user_id ?? row.sender_id ?? '')
         const senderProfile = members.find((m) => m.id === senderId)
@@ -334,7 +329,6 @@ export function ChatPage() {
       }
     }
 
-    // Ghép Reply vào đúng Mail gốc
     for (const rep of pendingReplies) {
       const parent = mailMap.get(rep.parentId)
       if (parent) {
@@ -351,7 +345,6 @@ export function ChatPage() {
     }
   }
 
-  // Ghi bản ghi chuẩn vào bảng messages (tương thích mọi schema Supabase)
   async function insertMessageRecord(targetChannelId: string, payloadText: string) {
     const { data, error } = await supabase
       .from('messages')
@@ -361,7 +354,6 @@ export function ChatPage() {
 
     if (!error) return { data, error: null }
 
-    // Fallback nếu bảng dùng cột sender_id / content
     const fallback = await supabase
       .from('messages')
       .insert([{ channel_id: targetChannelId, sender_id: myId, sender_name: myName, content: payloadText }])
@@ -371,7 +363,6 @@ export function ChatPage() {
     return { data: fallback.data, error: fallback.error }
   }
 
-  // Gửi tin nhắn Teams Chat / DM 1-1
   async function handleSendChat(e: React.FormEvent) {
     e.preventDefault()
     if (!msgText.trim()) return
@@ -405,15 +396,16 @@ export function ChatPage() {
     }
   }
 
-  // Gửi file đính kèm trong Teams Chat / DM 1-1
   async function handleChatFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
+    if (file.size > 10 * 1024 * 1024) {
+      alert('Tệp đính kèm tối đa 10 MB để đảm bảo tốc độ gửi nhanh cho cả 50 người.')
+      e.target.value = ''
+      return
+    }
     setUploadingChatFile(true)
-    if (mailFile && mailFile.size > 10 * 1024 * 1024) {
-  alert('Tệp đính kèm tối đa 10 MB để đảm bảo tốc độ gửi nhanh cho cả 50 người.')
-  return
-}
+
     const uploaded = await uploadAttachmentToStorage(`chat/${currentRoomSlug}`, file)
     if (uploaded.error) {
       alert(uploaded.error)
@@ -482,16 +474,15 @@ export function ChatPage() {
     return allOpts.filter((o) => o.toLowerCase().includes(q))
   }, [ccSearchQuery])
 
-  
-  // Gửi Email hoặc Thư mời họp Outlook (kèm file đính kèm đồng bộ cho mọi tài khoản)
   async function handleSendOutlook(e: React.FormEvent) {
     e.preventDefault()
     if (!mailSubject.trim() || !mailBody.trim()) return
-    setSendingMail(true)
     if (mailFile && mailFile.size > 10 * 1024 * 1024) {
-  alert('Tệp đính kèm tối đa 10 MB để đảm bảo tốc độ gửi nhanh cho cả 50 người.')
-  return
-}
+      alert('Tệp đính kèm tối đa 10 MB để đảm bảo tốc độ gửi nhanh cho cả 50 người.')
+      return
+    }
+    setSendingMail(true)
+
     let uploadedUrl = ''
     let uploadedPath = ''
     if (mailFile) {
@@ -551,7 +542,6 @@ export function ChatPage() {
     setComposeOpen(false)
   }
 
-  // Reply / Reply All (tạo bản ghi mới gắn parentId để không bao giờ bị chặn RLS)
   async function handleReplyOutlook(e: React.FormEvent) {
     e.preventDefault()
     if (!replyText.trim() || !selectedEmail) return
@@ -583,7 +573,6 @@ export function ChatPage() {
     }
   }
 
-  // Chấp nhận / Từ chối lịch họp
   async function updateMeetingDecision(target: OutlookEmail, status: 'accepted' | 'declined') {
     const decisionText =
       status === 'accepted'
@@ -888,7 +877,13 @@ export function ChatPage() {
                         {(m.file_path || m.file_url || m.file_name) && (
                           <button
                             type="button"
-                            onClick={() => void openStorageAttachment(m.file_path ?? undefined, m.file_url ?? undefined, m.file_name ?? undefined)}
+                            onClick={() =>
+                              void openStorageAttachment(
+                                m.file_path ?? undefined,
+                                m.file_url ?? undefined,
+                                m.file_name ?? undefined
+                              )
+                            }
                             className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-teal-700 hover:bg-slate-100"
                           >
                             <FileText size={12} /> {m.file_name || 'Mở tệp đính kèm'}
