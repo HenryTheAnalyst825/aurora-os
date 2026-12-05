@@ -1,18 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Bell,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Filter,
+  FolderKanban,
+  ListTodo,
+  Lock,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
+import { useMyDepartmentId } from '../documents/hooks';
 import { ProjectsPage } from './ProjectsPage';
+
+type TodoStatus = 'todo' | 'in_progress' | 'complete';
+type PriorityLevel = 'low' | 'medium' | 'high' | 'urgent';
+type GateTag = 'M01 · 55p' | 'M02 · 110p' | 'M03 · 137p';
 
 interface TaskItem {
   id: string;
   title: string;
-  description?: string;
-  status: 'todo' | 'in_progress' | 'review' | 'done';
-  priority: 'low' | 'medium' | 'high' | 'urgent';
-  due_date: string;
+  gate: GateTag;
+  status: TodoStatus;
+  priority: PriorityLevel;
   assignee_id?: string;
   assignee_name?: string;
-  department_name?: string;
+  assigned_by?: string;
+  department_id?: string | null;
   created_at?: string;
 }
 
@@ -21,148 +39,219 @@ interface MemberProfile {
   full_name: string;
   employee_code?: string;
   role?: string;
+  department_id?: string | null;
+  departments?: { name: string } | null;
 }
 
-type MainSection = 'calendar_todo' | 'assign_center' | 'projects_branch';
+const STATUS_META: Record<
+  TodoStatus,
+  { label: string; badgeClass: string; next: TodoStatus; icon: typeof Circle }
+> = {
+  todo: {
+    label: 'TO DO',
+    badgeClass: 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200',
+    next: 'in_progress',
+    icon: Circle,
+  },
+  in_progress: {
+    label: 'IN PROGRESS',
+    badgeClass: 'border-sky-300 bg-sky-100 text-sky-800 hover:bg-sky-200',
+    next: 'complete',
+    icon: Clock,
+  },
+  complete: {
+    label: 'COMPLETE',
+    badgeClass: 'border-emerald-300 bg-emerald-100 text-emerald-800 hover:bg-emerald-200',
+    next: 'todo',
+    icon: CheckCircle2,
+  },
+};
 
-// Dữ liệu mẫu hiển thị ngay khi DB chưa có task để lịch không bị trống trơn
-const INITIAL_SAMPLE_TASKS: TaskItem[] = [
-  {
-    id: 'sample-1',
-    title: 'Kiểm tra an toàn dây chuyền sản xuất Ca Sáng',
-    description: 'Rà soát toàn bộ cảm biến nhiệt độ và áp suất khu vực xưởng A1 trước 08:30.',
-    status: 'in_progress',
-    priority: 'urgent',
-    due_date: new Date().toISOString().split('T')[0],
-    assignee_name: 'Quản trị viên (ADMIN-0001)',
-    department_name: 'Vận hành & Bảo trì',
-  },
-  {
-    id: 'sample-2',
-    title: 'Họp giao ban điều phối tiến độ nhà máy tuần',
-    description: 'Báo cáo KPI 6 phòng ban và rà soát danh sách ticket hỗ trợ tồn đọng.',
-    status: 'todo',
-    priority: 'high',
-    due_date: new Date().toISOString().split('T')[0],
-    assignee_name: 'Toàn bộ Trưởng bộ phận',
-    department_name: 'Ban Quản Trị Hệ Thống',
-  },
-  {
-    id: 'sample-3',
-    title: 'Đối soát tồn kho vật tư dự phòng tháng',
-    description: 'Cập nhật biên bản kiểm kê lên kho Tài liệu chung của Aurora OS.',
-    status: 'todo',
-    priority: 'medium',
-    due_date: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
-    assignee_name: 'Bộ phận Kho vận',
-    department_name: 'Logistics',
-  },
-];
+const PRIORITY_META: Record<PriorityLevel, { label: string; cls: string }> = {
+  urgent: { label: 'URGENT', cls: 'bg-rose-100 text-rose-700' },
+  high: { label: 'HIGH', cls: 'bg-amber-100 text-amber-800' },
+  medium: { label: 'MEDIUM', cls: 'bg-sky-100 text-sky-800' },
+  low: { label: 'LOW', cls: 'bg-slate-100 text-slate-600' },
+};
+
+function parseGateFromTitle(rawTitle: string): { cleanTitle: string; gate: GateTag } {
+  const m = rawTitle.match(/^\[(M01 · 55p|M02 · 110p|M03 · 137p)\]\s*(.*)$/);
+  if (m) return { gate: m[1] as GateTag, cleanTitle: m[2] };
+  return { gate: 'M01 · 55p', cleanTitle: rawTitle };
+}
+
+function normalizeStatus(raw: unknown): TodoStatus {
+  const s = String(raw ?? '').toLowerCase();
+  if (s === 'done' || s === 'complete' || s === 'completed') return 'complete';
+  if (s === 'in_progress' || s === 'review' || s === 'doing') return 'in_progress';
+  return 'todo';
+}
 
 export function BoardPage() {
   const { profile } = useAuth();
+  const isAdmin = profile?.role === 'admin';
+  const myDeptId = useMyDepartmentId().data ?? null;
+  const myDeptName = profile?.departments?.name ?? 'Chưa phân phòng';
   const todayISO = new Date().toISOString().split('T')[0];
 
-  // 3 nhánh tách biệt rõ ràng
-  const [activeSection, setActiveSection] = useState<MainSection>('calendar_todo');
+  const [activeTab, setActiveTab] = useState<'todo' | 'projects'>('todo');
+  const [filterMode, setFilterMode] = useState<'all' | 'mine' | TodoStatus>('all');
 
-  // Dữ liệu Tasks & Thành viên
-  const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_SAMPLE_TASKS);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [members, setMembers] = useState<MemberProfile[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // State điều khiển Lịch (Calendar)
-  const [currentMonth, setCurrentMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
-  const [selectedDate, setSelectedDate] = useState<string>(todayISO);
-  const [selectedTask, setSelectedTask] = useState<TaskItem | null>(INITIAL_SAMPLE_TASKS[0]);
-
-  // State cho nhánh "Giao To-Do riêng" (Assign Center)
+  // Form giao việc 1 hàng
   const [assignTitle, setAssignTitle] = useState('');
-  const [assignDesc, setAssignDesc] = useState('');
-  const [assignDate, setAssignDate] = useState(todayISO);
-  const [assignPriority, setAssignPriority] = useState<TaskItem['priority']>('high');
   const [assignUserId, setAssignUserId] = useState('');
+  const [assignGate, setAssignGate] = useState<GateTag>('M01 · 55p');
+  const [assignPriority, setAssignPriority] = useState<PriorityLevel>('high');
   const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  // Thêm nhanh To-Do trực tiếp vào ngày đang chọn trên Lịch
-  const [quickTodoTitle, setQuickTodoTitle] = useState('');
+  // Thông báo khi được giao việc
+  const [toastAlert, setToastAlert] = useState<{ title: string; sender: string } | null>(null);
+  const [unreadNotifs, setUnreadNotifs] = useState<{ id: string; title: string; sender: string; time: string }[]>([]);
+  const [showNotifBox, setShowNotifBox] = useState(false);
 
   useEffect(() => {
-    fetchAllData();
-  }, []);
+    if (profile?.id) {
+      void fetchAllData();
+    }
+  }, [profile?.id, myDeptId, isAdmin]);
 
   async function fetchAllData() {
     setLoading(true);
-    // 1. Tải danh sách thành viên để giao việc
-    const { data: profilesData } = await supabase
+    // 1. Tải nhân sự thuộc đúng phòng ban của Leader (Admin tải toàn bộ)
+    let profQuery = supabase
       .from('profiles')
-      .select('id, full_name, employee_code, role')
+      .select('id, full_name, employee_code, role, department_id, departments(name)')
       .order('full_name', { ascending: true });
 
-    if (profilesData && profilesData.length > 0) {
-      setMembers(profilesData as MemberProfile[]);
-      setAssignUserId(profilesData[0].id);
+    if (!isAdmin && myDeptId) {
+      profQuery = profQuery.eq('department_id', myDeptId);
     }
 
-    // 2. Tải danh sách công việc từ bảng tasks
+    const { data: profilesData } = await profQuery;
+    const typedMembers = (profilesData ?? []) as unknown as MemberProfile[];
+    setMembers(typedMembers);
+
+    if (typedMembers.length > 0 && !assignUserId) {
+      const defaultTarget = typedMembers.find((m) => m.id !== profile?.id) ?? typedMembers[0];
+      setAssignUserId(defaultTarget.id);
+    }
+
+    // 2. Tải công việc từ bảng tasks (lọc theo phòng ban)
     const { data: tasksData } = await supabase
       .from('tasks')
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (tasksData && tasksData.length > 0) {
-      const normalized: TaskItem[] = tasksData.map((t: Record<string, unknown>) => {
-        const assignee = (profilesData as MemberProfile[] | null)?.find(m => m.id === t.assignee_id);
-        return {
-          id: String(t.id),
-          title: String(t.title || 'Công việc không tên'),
-          description: t.description ? String(t.description) : 'Chưa có mô tả chi tiết.',
-          status: (t.status as TaskItem['status']) || 'todo',
-          priority: (t.priority as TaskItem['priority']) || 'medium',
-          due_date: t.due_date ? String(t.due_date).split('T')[0] : todayISO,
-          assignee_id: t.assignee_id ? String(t.assignee_id) : undefined,
-          assignee_name: assignee?.full_name || profile?.full_name || 'Nhân sự vận hành',
-        };
-      });
+    const memberIds = new Set(typedMembers.map((m) => m.id));
+    if (tasksData) {
+      const normalized: TaskItem[] = tasksData
+        .filter((t: Record<string, unknown>) => {
+          if (isAdmin) return true;
+          const assignee = t.assignee_id ? String(t.assignee_id) : '';
+          return memberIds.has(assignee);
+        })
+        .map((t: Record<string, unknown>) => {
+          const assignee = typedMembers.find((m) => m.id === t.assignee_id);
+          const { cleanTitle, gate } = parseGateFromTitle(String(t.title || 'Công việc'));
+          return {
+            id: String(t.id),
+            title: cleanTitle,
+            gate,
+            status: normalizeStatus(t.status),
+            priority: (['low', 'medium', 'high', 'urgent'].includes(String(t.priority))
+              ? t.priority
+              : 'medium') as PriorityLevel,
+            assignee_id: t.assignee_id ? String(t.assignee_id) : undefined,
+            assignee_name: assignee?.full_name || 'Thành viên phòng',
+            assigned_by: t.created_by ? String(t.created_by) : undefined,
+            department_id: assignee?.department_id ?? myDeptId,
+            created_at: t.created_at ? String(t.created_at) : undefined,
+          };
+        });
       setTasks(normalized);
-      setSelectedTask(normalized[0]);
     }
     setLoading(false);
   }
 
-  // Tạo công việc mới từ nhánh "Giao To-Do riêng"
+  // 3. Lắng nghe Realtime trên bảng tasks để báo ngay khi có việc giao cho mình
+  useEffect(() => {
+    if (!profile?.id) return;
+    const channel = supabase
+      .channel(`tasks-notify-${profile.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'tasks' },
+        (payload) => {
+          void fetchAllData();
+          const row = payload.new as Record<string, unknown>;
+          if (String(row.assignee_id ?? '') === profile.id) {
+            const { cleanTitle } = parseGateFromTitle(String(row.title ?? 'Nhiệm vụ mới'));
+            const sender =
+              members.find((m) => m.id === row.created_by)?.full_name ?? 'Team Leader';
+            setToastAlert({ title: cleanTitle, sender });
+            setUnreadNotifs((prev) => [
+              {
+                id: String(row.id ?? Date.now()),
+                title: cleanTitle,
+                sender,
+                time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+              },
+              ...prev,
+            ]);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'tasks' },
+        () => {
+          void fetchAllData();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'tasks' },
+        () => {
+          void fetchAllData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [profile?.id, members]);
+
+  // Giao việc mới (chỉ cho nhân viên cùng phòng ban)
   async function handleAssignTask(e: React.FormEvent) {
     e.preventDefault();
+    setErrorMsg('');
     if (!assignTitle.trim()) return;
-    setSubmitting(true);
 
-    const targetMember = members.find(m => m.id === assignUserId);
-    const newTaskObj: TaskItem = {
-      id: `local-${Date.now()}`,
-      title: assignTitle.trim(),
-      description: assignDesc.trim() || 'Thực hiện theo quy trình vận hành tiêu chuẩn.',
-      status: 'todo',
-      priority: assignPriority,
-      due_date: assignDate || todayISO,
-      assignee_id: assignUserId || profile?.id,
-      assignee_name: targetMember
-        ? `${targetMember.full_name} (${targetMember.employee_code || 'NV'})`
-        : profile?.full_name || 'Quản trị viên',
-    };
+    const targetMember = members.find((m) => m.id === assignUserId);
+    if (!isAdmin && (!targetMember || targetMember.department_id !== myDeptId)) {
+      setErrorMsg('Chỉ được giao việc cho thành viên thuộc đúng phòng ban của bạn.');
+      return;
+    }
+
+    setSubmitting(true);
+    const fullTitle = `[${assignGate}] ${assignTitle.trim()}`;
 
     const { data, error } = await supabase
       .from('tasks')
       .insert([
         {
-          title: newTaskObj.title,
-          description: newTaskObj.description,
+          title: fullTitle,
+          description: `Cổng ${assignGate} · Phòng ${myDeptName}`,
           status: 'todo',
-          priority: newTaskObj.priority,
-          due_date: newTaskObj.due_date,
-          assignee_id: newTaskObj.assignee_id || null,
+          priority: assignPriority,
+          due_date: todayISO,
+          assignee_id: assignUserId || profile?.id || null,
         },
       ])
       .select()
@@ -170,586 +259,380 @@ export function BoardPage() {
 
     setSubmitting(false);
 
-    if (!error && data) {
-      newTaskObj.id = String(data.id);
+    if (error) {
+      setErrorMsg(error.message || 'Không tạo được công việc.');
+      return;
     }
-
-    setTasks(prev => [newTaskObj, ...prev]);
-    setSelectedDate(newTaskObj.due_date);
-    setSelectedTask(newTaskObj);
-    setAssignTitle('');
-    setAssignDesc('');
-    setActiveSection('calendar_todo');
-  }
-
-  // Thêm nhanh To-Do ngay tại ngày đang chọn trên Lịch
-  async function handleQuickAddOnDate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!quickTodoTitle.trim()) return;
 
     const newTaskObj: TaskItem = {
-      id: `quick-${Date.now()}`,
-      title: quickTodoTitle.trim(),
-      description: `Công việc được lên lịch trực tiếp cho ngày ${selectedDate}.`,
+      id: data ? String(data.id) : `local-${Date.now()}`,
+      title: assignTitle.trim(),
+      gate: assignGate,
       status: 'todo',
-      priority: 'medium',
-      due_date: selectedDate,
-      assignee_id: profile?.id,
-      assignee_name: profile?.full_name || 'Quản trị viên',
+      priority: assignPriority,
+      assignee_id: assignUserId || profile?.id,
+      assignee_name: targetMember?.full_name || profile?.full_name || 'Thành viên',
+      assigned_by: profile?.id,
     };
 
-    setTasks(prev => [newTaskObj, ...prev]);
-    setSelectedTask(newTaskObj);
-    setQuickTodoTitle('');
+    setTasks((prev) => [newTaskObj, ...prev]);
+    setAssignTitle('');
 
-    await supabase.from('tasks').insert([
-      {
-        title: newTaskObj.title,
-        description: newTaskObj.description,
-        status: 'todo',
-        priority: 'medium',
-        due_date: selectedDate,
-        assignee_id: profile?.id || null,
-      },
-    ]);
+    if (newTaskObj.assignee_id === profile?.id) {
+      setToastAlert({ title: newTaskObj.title, sender: 'Bạn (Tự giao)' });
+    }
   }
 
-  async function updateStatus(task: TaskItem, nextStatus: TaskItem['status']) {
-    setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, status: nextStatus } : t)));
-    if (selectedTask?.id === task.id) {
-      setSelectedTask(prev => (prev ? { ...prev, status: nextStatus } : null));
-    }
-    if (!task.id.startsWith('sample-') && !task.id.startsWith('local-') && !task.id.startsWith('quick-')) {
-      await supabase.from('tasks').update({ status: nextStatus }).eq('id', task.id);
+  // Chuyển đổi trạng thái 1 chạm (TO DO -> IN PROGRESS -> COMPLETE)
+  async function cycleStatus(task: TaskItem) {
+    const nextStatus = STATUS_META[task.status].next;
+    const dbStatus = nextStatus === 'complete' ? 'done' : nextStatus;
+
+    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
+    if (!task.id.startsWith('local-')) {
+      await supabase.from('tasks').update({ status: dbStatus }).eq('id', task.id);
     }
   }
 
   async function deleteTask(taskId: string) {
-    setTasks(prev => prev.filter(t => t.id !== taskId));
-    if (selectedTask?.id === taskId) setSelectedTask(null);
-    if (!taskId.startsWith('sample-') && !taskId.startsWith('local-') && !taskId.startsWith('quick-')) {
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    if (!taskId.startsWith('local-')) {
       await supabase.from('tasks').delete().eq('id', taskId);
     }
   }
 
-  // Xây dựng lưới Lịch Tháng (42 ô chuẩn Outlook Calendar)
-  const buildCalendarDays = () => {
-    const year = currentMonth.getFullYear();
-    const month = currentMonth.getMonth();
-    const firstDayOfMonth = new Date(year, month, 1);
-    const startOffset = (firstDayOfMonth.getDay() + 6) % 7; // Thứ 2 là đầu tuần
-    const startDate = new Date(year, month, 1 - startOffset);
-
-    return Array.from({ length: 35 }, (_, idx) => {
-      const d = new Date(startDate);
-      d.setDate(startDate.getDate() + idx);
-      const iso = d.toISOString().split('T')[0];
-      return {
-        dateObj: d,
-        dayNumber: d.getDate(),
-        iso,
-        isCurrentMonth: d.getMonth() === month,
-        isToday: iso === todayISO,
-      };
+  const filteredTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      if (filterMode === 'mine') return t.assignee_id === profile?.id;
+      if (filterMode === 'todo' || filterMode === 'in_progress' || filterMode === 'complete') {
+        return t.status === filterMode;
+      }
+      return true;
     });
-  };
+  }, [tasks, filterMode, profile?.id]);
 
-  const calendarDays = buildCalendarDays();
-  const tasksForSelectedDate = tasks.filter(t => t.due_date === selectedDate);
-
-  const priorityStyle = (p: TaskItem['priority']) => {
-    switch (p) {
-      case 'urgent':
-        return 'bg-red-100 text-red-700 border-red-200';
-      case 'high':
-        return 'bg-amber-100 text-amber-800 border-amber-200';
-      case 'medium':
-        return 'bg-blue-100 text-blue-700 border-blue-200';
-      default:
-        return 'bg-slate-100 text-slate-700 border-slate-200';
-    }
-  };
+  const counts = useMemo(() => {
+    return {
+      all: tasks.length,
+      todo: tasks.filter((t) => t.status === 'todo').length,
+      in_progress: tasks.filter((t) => t.status === 'in_progress').length,
+      complete: tasks.filter((t) => t.status === 'complete').length,
+    };
+  }, [tasks]);
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Thanh tiêu đề & 3 Nhánh độc lập */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">📅 Trung tâm Lịch & Công việc (Outlook Schedule)</h1>
-          <p className="text-sm text-slate-500">
-            Theo dõi lịch biểu có gắn To-Do trực tiếp, phân công nhiệm vụ và quản lý nhánh Dự án độc lập
-          </p>
-        </div>
-
-        {/* 3 Nhánh rõ ràng theo yêu cầu */}
-        <div className="flex flex-wrap gap-2 bg-slate-100 p-1.5 rounded-xl">
-          <button
-            onClick={() => setActiveSection('calendar_todo')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
-              activeSection === 'calendar_todo'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            📆 1. Lịch & To-Do được giao
-          </button>
-          <button
-            onClick={() => setActiveSection('assign_center')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
-              activeSection === 'assign_center'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            📤 2. Giao việc (Assign To-Do)
-          </button>
-          <button
-            onClick={() => setActiveSection('projects_branch')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
-              activeSection === 'projects_branch'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            📁 3. Nhánh Dự án (Projects)
-          </button>
-        </div>
-      </div>
-
-      {/* =====================================================================
-          NHÁNH 1: LỊCH CALENDAR HIỂN THỊ TRỰC TIẾP TO-DO + KHUNG CHI TIẾT BÊN PHẢI
-      ===================================================================== */}
-      {activeSection === 'calendar_todo' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* CỘT TRÁI (8 CỘT): LỊCH THÁNG OUTLOOK CÓ GẮN TO-DO TRÊN TỪNG NGÀY */}
-          <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            {/* Thanh điều hướng tháng */}
-            <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() =>
-                    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1))
-                  }
-                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold"
-                >
-                  ◀ Tháng trước
-                </button>
-                <button
-                  onClick={() => {
-                    const now = new Date();
-                    setCurrentMonth(new Date(now.getFullYear(), now.getMonth(), 1));
-                    setSelectedDate(todayISO);
-                  }}
-                  className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-xs font-bold"
-                >
-                  Hôm nay
-                </button>
-                <button
-                  onClick={() =>
-                    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1))
-                  }
-                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold"
-                >
-                  Tháng sau ▶
-                </button>
-              </div>
-
-              <h2 className="text-sm font-bold uppercase tracking-wide">
-                Tháng {currentMonth.getMonth() + 1} / {currentMonth.getFullYear()}
-              </h2>
-            </div>
-
-            {/* Tiêu đề Thứ trong tuần */}
-            <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center text-xs font-bold text-slate-600 py-2">
-              <div>Thứ 2</div>
-              <div>Thứ 3</div>
-              <div>Thứ 4</div>
-              <div>Thứ 5</div>
-              <div>Thứ 6</div>
-              <div>Thứ 7</div>
-              <div className="text-red-600">Chủ nhật</div>
-            </div>
-
-            {/* Lưới 35 ô ngày */}
-            <div className="grid grid-cols-7 divide-x divide-y divide-slate-200">
-              {calendarDays.map(day => {
-                const dayTasks = tasks.filter(t => t.due_date === day.iso);
-                const isSelected = selectedDate === day.iso;
-
-                return (
-                  <div
-                    key={day.iso}
-                    onClick={() => {
-                      setSelectedDate(day.iso);
-                      if (dayTasks.length > 0) setSelectedTask(dayTasks[0]);
-                    }}
-                    className={`min-h-[115px] p-2 cursor-pointer transition flex flex-col justify-between ${
-                      !day.isCurrentMonth ? 'bg-slate-50/60 text-slate-400' : 'bg-white hover:bg-blue-50/30'
-                    } ${isSelected ? 'ring-2 ring-inset ring-slate-900 bg-blue-50/40' : ''}`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className={`text-xs font-bold w-6 h-6 flex items-center justify-center rounded-full ${
-                          day.isToday
-                            ? 'bg-blue-600 text-white'
-                            : isSelected
-                            ? 'bg-slate-900 text-white'
-                            : 'text-slate-700'
-                        }`}
-                      >
-                        {day.dayNumber}
-                      </span>
-                      {dayTasks.length > 0 && (
-                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600">
-                          {dayTasks.length} việc
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Danh sách To-Do được gán ngay trên ô lịch */}
-                    <div className="mt-1.5 space-y-1 overflow-hidden">
-                      {dayTasks.slice(0, 3).map(t => (
-                        <div
-                          key={t.id}
-                          onClick={e => {
-                            e.stopPropagation();
-                            setSelectedDate(day.iso);
-                            setSelectedTask(t);
-                          }}
-                          className={`px-1.5 py-1 rounded text-[11px] font-medium truncate border ${
-                            t.status === 'done'
-                              ? 'bg-slate-100 text-slate-400 line-through border-slate-200'
-                              : priorityStyle(t.priority)
-                          }`}
-                        >
-                          {t.status === 'done' ? '✓ ' : '• '}
-                          {t.title}
-                        </div>
-                      ))}
-                      {dayTasks.length > 3 && (
-                        <div className="text-[10px] font-semibold text-blue-600 pl-1">
-                          + {dayTasks.length - 3} công việc khác...
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+    <div className="mx-auto max-w-6xl space-y-5 pb-12">
+      {/* BANNER THÔNG BÁO NỔI KHI ĐƯỢC GIAO VIỆC */}
+      {toastAlert && (
+        <div className="fixed right-5 top-5 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-teal-500/40 bg-slate-900 p-4 text-white shadow-lg">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-500 text-slate-950">
+            <Bell size={16} />
           </div>
-
-          {/* CỘT PHẢI (4 CỘT): TO-DO LIST CỦA NGÀY ĐANG CHỌN & CHI TIẾT CÔNG VIỆC */}
-          <div className="lg:col-span-4 space-y-4">
-            {/* Hộp 1: Danh sách To-Do trong ngày đang bấm chọn */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <div>
-                  <span className="text-[11px] font-bold uppercase text-blue-600">To-Do List trong ngày</span>
-                  <h3 className="text-base font-bold text-slate-900">📅 Ngày {selectedDate}</h3>
-                </div>
-                <span className="px-2.5 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-800">
-                  {tasksForSelectedDate.length} nhiệm vụ
-                </span>
-              </div>
-
-              {/* Form thêm nhanh 1 To-Do vào ngày này */}
-              <form onSubmit={handleQuickAddOnDate} className="flex gap-2">
-                <input
-                  type="text"
-                  value={quickTodoTitle}
-                  onChange={e => setQuickTodoTitle(e.target.value)}
-                  placeholder="➕ Thêm nhanh To-Do vào ngày này..."
-                  className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900"
-                />
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 bg-slate-900 text-white text-xs font-bold rounded-lg hover:bg-slate-800 shrink-0"
-                >
-                  Thêm
-                </button>
-              </form>
-
-              {/* Danh sách To-Do của ngày */}
-              <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
-                {tasksForSelectedDate.length === 0 ? (
-                  <div className="p-4 text-center rounded-lg bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500">
-                    Chưa có To-Do nào vào ngày {selectedDate}. Nhập vào ô bên trên hoặc chuyển sang tab{' '}
-                    <strong>Giao việc</strong> để phân công!
-                  </div>
-                ) : (
-                  tasksForSelectedDate.map(t => (
-                    <div
-                      key={t.id}
-                      onClick={() => setSelectedTask(t)}
-                      className={`p-2.5 rounded-lg border cursor-pointer transition flex items-start justify-between gap-2 ${
-                        selectedTask?.id === t.id
-                          ? 'border-slate-900 bg-slate-50'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={t.status === 'done'}
-                          onChange={e => {
-                            e.stopPropagation();
-                            updateStatus(t, t.status === 'done' ? 'todo' : 'done');
-                          }}
-                          className="mt-0.5 rounded accent-slate-900 cursor-pointer"
-                        />
-                        <div className="min-w-0">
-                          <p
-                            className={`text-xs font-bold truncate ${
-                              t.status === 'done' ? 'line-through text-slate-400' : 'text-slate-900'
-                            }`}
-                          >
-                            {t.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500 truncate">
-                            👤 Giao cho: {t.assignee_name || 'Quản trị viên'}
-                          </p>
-                        </div>
-                      </div>
-                      <span className={`px-1.5 py-0.5 text-[10px] font-bold rounded border shrink-0 ${priorityStyle(t.priority)}`}>
-                        {t.priority.toUpperCase()}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
+          <div className="min-w-0 flex-1 text-xs">
+            <div className="font-extrabold uppercase tracking-wider text-teal-300">
+              Nhiệm vụ mới được giao
             </div>
+            <div className="mt-1 font-bold text-white">{toastAlert.title}</div>
+            <div className="mt-0.5 text-slate-400">Giao bởi: {toastAlert.sender}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToastAlert(null)}
+            className="text-slate-400 hover:text-white"
+            aria-label="Đóng thông báo"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
 
-            {/* Hộp 2: Chi tiết To-Do khi bấm vào (Outlook Reading Pane) */}
-            {selectedTask && (
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-                <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase text-emerald-600">
-                      🔍 Chi tiết Công việc (Assigned To-Do)
-                    </span>
-                    <h3 className="text-base font-bold text-slate-900 mt-0.5">{selectedTask.title}</h3>
-                  </div>
-                  <span className={`px-2 py-0.5 text-[11px] font-bold rounded border ${priorityStyle(selectedTask.priority)}`}>
-                    {selectedTask.priority.toUpperCase()}
-                  </span>
-                </div>
+      {/* HEADER TỐI GIẢN (KHÔNG DÒNG MÔ TẢ THỪA) */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-2xs">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-bold text-slate-900">Điều Phối Công Việc</h1>
+          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+            <Lock size={11} className="text-teal-700" />
+            {isAdmin ? 'Admin · Toàn nhà máy' : `Phòng ${myDeptName}`}
+          </span>
+        </div>
 
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex justify-between py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Người được giao (Assignee):</span>
-                    <span className="font-bold text-slate-900">
-                      👤 {selectedTask.assignee_name || profile?.full_name || 'Quản trị viên'}
-                    </span>
-                  </div>
+        <div className="flex items-center gap-2.5">
+          {/* Chuông thông báo */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowNotifBox((v) => !v)}
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+              aria-label="Thông báo công việc"
+            >
+              <Bell size={17} />
+              {unreadNotifs.length > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold text-white">
+                  {unreadNotifs.length}
+                </span>
+              )}
+            </button>
 
-                  <div className="flex justify-between py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Ngày thực hiện:</span>
-                    <span className="font-bold text-blue-700">📅 {selectedTask.due_date}</span>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-500 mb-1">Trạng thái tiến độ:</label>
-                    <select
-                      value={selectedTask.status}
-                      onChange={e => updateStatus(selectedTask, e.target.value as TaskItem['status'])}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
+            {showNotifBox && (
+              <div className="absolute right-0 z-40 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2 text-xs font-bold text-slate-900">
+                  <span>Thông báo giao việc ({unreadNotifs.length})</span>
+                  {unreadNotifs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setUnreadNotifs([])}
+                      className="text-[11px] font-semibold text-teal-700 hover:underline"
                     >
-                      <option value="todo">📌 Cần làm (To-Do)</option>
-                      <option value="in_progress">⚡ Đang thực hiện (In Progress)</option>
-                      <option value="review">🔍 Chờ nghiệm thu (Review)</option>
-                      <option value="done">✅ Đã hoàn thành (Completed)</option>
-                    </select>
-                  </div>
-
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-                    <span className="text-[11px] font-bold uppercase text-slate-400 block">
-                      Nội dung & Hướng dẫn chi tiết:
-                    </span>
-                    <p className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">
-                      {selectedTask.description || 'Chưa có ghi chú chi tiết cho công việc này.'}
-                    </p>
-                  </div>
+                      Xóa hết
+                    </button>
+                  )}
                 </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                  <button
-                    onClick={() =>
-                      updateStatus(selectedTask, selectedTask.status === 'done' ? 'todo' : 'done')
-                    }
-                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition"
-                  >
-                    {selectedTask.status === 'done' ? '↩️ Mở lại To-Do' : '✓ Hoàn thành ngay'}
-                  </button>
-                  <button
-                    onClick={() => deleteTask(selectedTask.id)}
-                    className="px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-lg transition"
-                  >
-                    🗑️ Xóa
-                  </button>
-                </div>
+                {unreadNotifs.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-slate-400">Chưa có thông báo mới</p>
+                ) : (
+                  <ul className="mt-2 max-h-60 space-y-2 overflow-y-auto">
+                    {unreadNotifs.map((n) => (
+                      <li key={n.id} className="rounded-lg bg-slate-50 p-2.5 text-xs">
+                        <div className="font-bold text-slate-900">{n.title}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {n.sender} · {n.time}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
           </div>
-        </div>
-      )}
 
-      {/* =====================================================================
-          NHÁNH 2: TRUNG TÂM GIAO VIỆC RIÊNG (ASSIGN TO-DO CENTER)
-      ===================================================================== */}
-      {activeSection === 'assign_center' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Form Giao To-Do Mới */}
+          {/* 2 Tab chính: To-do & Dự án & Targetsheet */}
+          <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'todo'}
+              onClick={() => setActiveTab('todo')}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold transition ${
+                activeTab === 'todo' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <ListTodo size={15} />
+              To-do
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'projects'}
+              onClick={() => setActiveTab('projects')}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold transition ${
+                activeTab === 'projects' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <FolderKanban size={15} />
+              Dự án &amp; Targetsheet
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* TAB 1: TO-DO (QUICK ASSIGN THEO PHÒNG BAN + 1 BẢNG THỐNG NHẤT TO DO / IN PROGRESS / COMPLETE) */}
+      {activeTab === 'todo' && (
+        <div className="space-y-4">
+          {/* Thanh Giao Việc 1 Hàng */}
           <form
             onSubmit={handleAssignTask}
-            className="lg:col-span-5 bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4 h-fit"
+            className="grid gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs md:grid-cols-12"
           >
-            <div className="border-b border-slate-100 pb-3">
-              <span className="text-xs font-bold uppercase text-blue-600">Phân công nhiệm vụ</span>
-              <h2 className="text-lg font-bold text-slate-900">📤 Giao To-Do Mới Lên Lịch</h2>
-              <p className="text-xs text-slate-500">
-                Công việc sau khi giao sẽ tự động gắn trực tiếp lên ô ngày tương ứng trên Lịch Calendar.
-              </p>
-            </div>
+            <input
+              required
+              value={assignTitle}
+              onChange={(e) => setAssignTitle(e.target.value)}
+              placeholder={`Nhập đầu việc giao cho thành viên ${isAdmin ? 'các phòng' : `Phòng ${myDeptName}`}...`}
+              className="min-h-10 rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-xs font-medium text-slate-900 focus:bg-white focus:outline-2 focus:outline-teal-600 md:col-span-5"
+            />
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Tên đầu việc (To-Do Title) *</label>
-                <input
-                  type="text"
-                  required
-                  value={assignTitle}
-                  onChange={e => setAssignTitle(e.target.value)}
-                  placeholder="VD: Kiểm tra định kỳ trạm biến áp số 2..."
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900"
-                />
-              </div>
+            <select
+              value={assignUserId}
+              onChange={(e) => setAssignUserId(e.target.value)}
+              aria-label="Người nhận việc"
+              className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 md:col-span-3"
+            >
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.full_name} {isAdmin && m.departments?.name ? `(${m.departments.name})` : ''}
+                </option>
+              ))}
+            </select>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Giao cho nhân sự (Assignee)</label>
-                <select
-                  value={assignUserId}
-                  onChange={e => setAssignUserId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white"
-                >
-                  {members.length === 0 ? (
-                    <option value="">{profile?.full_name || 'Quản trị viên (ADMIN-0001)'}</option>
-                  ) : (
-                    members.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.full_name} ({m.employee_code || m.role || 'Thành viên'})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
+            <select
+              value={assignGate}
+              onChange={(e) => setAssignGate(e.target.value as GateTag)}
+              aria-label="Mốc cổng"
+              className="min-h-10 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-800 md:col-span-1"
+            >
+              <option value="M01 · 55p">M01</option>
+              <option value="M02 · 110p">M02</option>
+              <option value="M03 · 137p">M03</option>
+            </select>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Ngày thực hiện trên Lịch *</label>
-                  <input
-                    type="date"
-                    required
-                    value={assignDate}
-                    onChange={e => setAssignDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Độ ưu tiên</label>
-                  <select
-                    value={assignPriority}
-                    onChange={e => setAssignPriority(e.target.value as TaskItem['priority'])}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white"
-                  >
-                    <option value="urgent">🔥 Khẩn cấp (Urgent)</option>
-                    <option value="high">⚡ Cao (High)</option>
-                    <option value="medium">📌 Trung bình (Medium)</option>
-                    <option value="low">🌱 Thấp (Low)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Mô tả & Yêu cầu nghiệm thu</label>
-                <textarea
-                  rows={4}
-                  value={assignDesc}
-                  onChange={e => setAssignDesc(e.target.value)}
-                  placeholder="Ghi rõ các bước cần thực hiện, tiêu chuẩn an toàn hoặc tài liệu tham khảo..."
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900"
-                />
-              </div>
-            </div>
+            <select
+              value={assignPriority}
+              onChange={(e) => setAssignPriority(e.target.value as PriorityLevel)}
+              aria-label="Độ ưu tiên"
+              className="min-h-10 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-800 md:col-span-1"
+            >
+              <option value="urgent">URGENT</option>
+              <option value="high">HIGH</option>
+              <option value="medium">MED</option>
+              <option value="low">LOW</option>
+            </select>
 
             <button
               type="submit"
-              disabled={submitting}
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-lg transition"
+              disabled={submitting || members.length === 0}
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 text-xs font-extrabold text-white transition hover:bg-teal-700 disabled:opacity-50 md:col-span-2"
             >
-              {submitting ? 'Đang phân công...' : '✓ Giao việc & Ghim lên Lịch'}
+              <Send size={13} /> {submitting ? 'Đang gửi...' : 'Giao việc'}
             </button>
           </form>
 
-          {/* Danh sách toàn bộ To-Do đã giao */}
-          <div className="lg:col-span-7 bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">📋 Danh sách To-Do đã phân công ({tasks.length})</h3>
-                <p className="text-xs text-slate-500">Bấm vào bất kỳ công việc nào để mở xem ngay trên Lịch</p>
+          {errorMsg && (
+            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{errorMsg}</p>
+          )}
+
+          {/* 1 BẢNG THỐNG NHẤT TOÀN BỘ TRẠNG THÁI (TO DO · IN PROGRESS · COMPLETE) */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                <Filter size={13} className="mr-1 text-slate-400" />
+                {[
+                  { id: 'all', label: `Tất cả (${counts.all})` },
+                  { id: 'mine', label: 'Việc của tôi' },
+                  { id: 'todo', label: `To do (${counts.todo})` },
+                  { id: 'in_progress', label: `In Progress (${counts.in_progress})` },
+                  { id: 'complete', label: `Complete (${counts.complete})` },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilterMode(f.id as typeof filterMode)}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      filterMode === f.id
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
+              <span className="text-[11px] font-semibold text-slate-500">
+                Bấm vào thẻ trạng thái để chuyển nhanh TO DO → IN PROGRESS → COMPLETE
+              </span>
             </div>
 
-            <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
-              {tasks.map(t => (
-                <div
-                  key={t.id}
-                  onClick={() => {
-                    setSelectedDate(t.due_date);
-                    setSelectedTask(t);
-                    setActiveSection('calendar_todo');
-                  }}
-                  className="p-3.5 rounded-xl border border-slate-200 hover:border-slate-900 transition cursor-pointer flex items-center justify-between gap-4"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 text-[10px] font-bold rounded border ${priorityStyle(t.priority)}`}>
-                        {t.priority.toUpperCase()}
-                      </span>
-                      <h4 className="text-sm font-bold text-slate-900 truncate">{t.title}</h4>
-                    </div>
-                    <p className="text-xs text-slate-500 line-clamp-1">{t.description}</p>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-500 pt-1">
-                      <span>👤 Người nhận: <strong>{t.assignee_name || 'Quản trị viên'}</strong></span>
-                      <span>•</span>
-                      <span>📅 Hạn lịch: <strong>{t.due_date}</strong></span>
-                    </div>
-                  </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-3">Đầu việc</th>
+                    <th className="px-4 py-3">Người nhận</th>
+                    <th className="px-3 py-3">Cổng</th>
+                    <th className="px-3 py-3">Ưu tiên</th>
+                    <th className="px-4 py-3">Trạng thái (1-chạm)</th>
+                    <th className="w-12 px-3 py-3 text-center">Xóa</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                        Đang tải danh sách công việc...
+                      </td>
+                    </tr>
+                  )}
+                  {!loading && filteredTasks.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                        Chưa có đầu việc nào trong mục này.
+                      </td>
+                    </tr>
+                  )}
+                  {filteredTasks.map((t) => {
+                    const st = STATUS_META[t.status];
+                    const pr = PRIORITY_META[t.priority];
+                    const Icon = st.icon;
+                    const isMine = t.assignee_id === profile?.id;
 
-                  <span className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold shrink-0">
-                    Xem trên Lịch →
-                  </span>
-                </div>
-              ))}
+                    return (
+                      <tr
+                        key={t.id}
+                        className={`transition hover:bg-slate-50/80 ${
+                          t.status === 'complete' ? 'bg-slate-50/40' : 'bg-white'
+                        }`}
+                      >
+                        <td className="px-4 py-3">
+                          <div
+                            className={`font-bold ${
+                              t.status === 'complete' ? 'text-slate-400 line-through' : 'text-slate-900'
+                            }`}
+                          >
+                            {t.title}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 font-semibold ${
+                              isMine ? 'bg-teal-50 text-teal-800 ring-1 ring-teal-200' : 'text-slate-700'
+                            }`}
+                          >
+                            {t.assignee_name}
+                            {isMine ? ' (Bạn)' : ''}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 font-mono text-[11px] font-bold text-indigo-700">
+                          {t.gate}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className={`rounded px-2 py-0.5 text-[10px] font-extrabold ${pr.cls}`}>
+                            {pr.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => void cycleStatus(t)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold transition ${st.badgeClass}`}
+                            title="Bấm để chuyển sang trạng thái kế tiếp"
+                          >
+                            <Icon size={12} />
+                            {st.label}
+                          </button>
+                        </td>
+                        <td className="px-3 py-3 text-center">
+                          {(isAdmin || t.assigned_by === profile?.id || isMine) && (
+                            <button
+                              type="button"
+                              onClick={() => void deleteTask(t.id)}
+                              className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              title="Xóa đầu việc"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
       )}
 
-      {/* =====================================================================
-          NHÁNH 3: DỰ ÁN RIÊNG BIỆT (PROJECTS BRANCH)
-      ===================================================================== */}
-      {activeSection === 'projects_branch' && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-          <div className="mb-4 pb-3 border-b border-slate-100 flex items-center justify-between">
-            <div>
-              <span className="text-xs font-bold uppercase text-purple-600">Nhánh Quản lý Dự án độc lập</span>
-              <h2 className="text-lg font-bold text-slate-900">📁 Danh mục Dự án Nhà máy (Projects)</h2>
-            </div>
-          </div>
-          <ProjectsPage />
-        </div>
-      )}
+      {/* TAB 2: DỰ ÁN & TARGETSHEET */}
+      {activeTab === 'projects' && <ProjectsPage />}
     </div>
   );
 }
