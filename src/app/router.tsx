@@ -15,7 +15,6 @@ import { RequireAuth } from './RequireAuth'
 import SupportPage from '../features/Support/SupportPage'
 import ReportsPage from '../features/Support/ReportsPage'
 import NotificationsPage from '../features/notifications/NotificationsPage'
-import { ShopPage } from '../features/shop/ShopPage'
 import { QuizPage } from '../features/quiz/QuizPage'
 import { Line3ProjectPage } from '../features/projects/Line3ProjectPage'
 
@@ -46,8 +45,6 @@ export const router = createBrowserRouter([
           { path: 'leaderboard', element: <LeaderboardPage /> },
           { path: 'documents', element: <DocumentsPage /> },
           { path: 'docs', element: <DocumentsPage /> },
-          // Cửa hàng Workshop Perks
-          { path: 'shop', element: <ShopPage /> },
           // Quizgame
           { path: 'quiz', element: <QuizPage /> },
 

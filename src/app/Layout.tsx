@@ -22,7 +22,6 @@ const GROUPS: Group[] = [
     { to: '/games', label: 'Game', icon: Gamepad2 },
     { to: '/quiz', label: 'Quiz', icon: HelpCircle },
     { to: '/leaderboard', label: 'Xếp hạng', icon: Trophy },
-    { to: '/shop', label: 'Cửa hàng', icon: ShoppingBag },
   ] },
   { title: 'Vận hành', items: [
     { to: '/support', label: 'Hỗ trợ', icon: AlertTriangle },
