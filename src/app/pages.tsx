@@ -4,16 +4,19 @@ import {
   Activity,
   ArrowRight,
   BarChart3,
+  Check,
   CheckCircle2,
   Clock,
   Download,
   Flag,
   Layers,
+  Pencil,
   Plus,
   RotateCcw,
   ShieldAlert,
   Table2,
   Target,
+  Trash2,
   Workflow,
 } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthProvider'
@@ -21,11 +24,64 @@ import { useAuth } from '../features/auth/AuthProvider'
 type StationId = 'ST-03' | 'ST-02' | 'ST-01' | 'ST-04'
 type LossMetricMode = 'total' | 'stop' | 'slow'
 
+type KpiCardItem = {
+  id: string
+  label: string
+  value: string
+  sub1: string
+  sub2: string
+  tone: 'amber' | 'rose' | 'slate' | 'indigo'
+}
+
+type WorkflowStepItem = {
+  id: string
+  time: string
+  stage: string
+  title: string
+  isGate: boolean
+  focus: string
+  deliverable: string
+}
+
+const INITIAL_KPI_CARDS: KpiCardItem[] = [
+  {
+    id: 'oee',
+    label: 'HIỆU SUẤT OEE (A × P × Q)',
+    value: '48,0%',
+    sub1: 'A: 67,5% · P: 71,5% · Q: 99,4%',
+    sub2: 'Cổng N75: ≥ 67% · Đích N90: ≥ 77%',
+    tone: 'amber',
+  },
+  {
+    id: 'loss',
+    label: 'TỔN THẤT THỜI GIAN (26 CA)',
+    value: '6.456 phút',
+    sub1: 'Dừng ≥5p: 4.060p · Chậm <5p: 2.396p',
+    sub2: 'Chiếm 51,7% quỹ 12.480 phút KH',
+    tone: 'rose',
+  },
+  {
+    id: 'quality',
+    label: 'SẢN LƯỢNG & CHẤT LƯỢNG',
+    value: '1.100 ppm',
+    sub1: '470 Rework · 56 Scrap · 9.984 SP đạt',
+    sub2: 'Mục tiêu: ≤ 500 ppm & ≥ 40.000 SP/tháng',
+    tone: 'slate',
+  },
+  {
+    id: 'budget',
+    label: 'POOL NGÂN SÁCH 90 NGÀY',
+    value: '986,6 tr',
+    sub1: 'Pool 1.710tr − 630tr cố định − 93,4tr TC',
+    sub2: 'Quỹ khả dụng ghép sáng kiến & ca thêm',
+    tone: 'indigo',
+  },
+]
+
 const STATION_LOSS_DATA: {
   id: StationId
   code: string
   name: string
-  shortLabel: string
   stopMin: number
   slowMin: number
   totalMin: number
@@ -39,7 +95,6 @@ const STATION_LOSS_DATA: {
     id: 'ST-03',
     code: 'ST-03',
     name: 'Kiểm tra & Siết lực',
-    shortLabel: 'ST-03 · Siết lực',
     stopMin: 1580,
     slowMin: 765,
     totalMin: 2345,
@@ -57,7 +112,6 @@ const STATION_LOSS_DATA: {
     id: 'ST-02',
     code: 'ST-02',
     name: 'Lắp gioăng & Đổi mã',
-    shortLabel: 'ST-02 · Đổi mã',
     stopMin: 940,
     slowMin: 626,
     totalMin: 1566,
@@ -75,7 +129,6 @@ const STATION_LOSS_DATA: {
     id: 'ST-01',
     code: 'ST-01',
     name: 'Cấp phôi & In nhãn',
-    shortLabel: 'ST-01 · Cấp phôi',
     stopMin: 850,
     slowMin: 500,
     totalMin: 1350,
@@ -92,7 +145,6 @@ const STATION_LOSS_DATA: {
     id: 'ST-04',
     code: 'ST-04',
     name: 'Hoàn thiện & Đóng gói',
-    shortLabel: 'ST-04 · Đóng gói',
     stopMin: 690,
     slowMin: 505,
     totalMin: 1195,
@@ -107,7 +159,7 @@ const STATION_LOSS_DATA: {
   },
 ]
 
-const DMAIC_WORKFLOW = [
+const INITIAL_DMAIC_WORKFLOW: WorkflowStepItem[] = [
   {
     id: 'D',
     time: '0 – 15p',
@@ -182,133 +234,62 @@ const DMAIC_WORKFLOW = [
   },
 ]
 
-const TARGET_SHEET_HEADERS = [
-  'Phòng ban',
-  'Mục tiêu đóng góp OEE',
-  'Nhiệm vụ truy vết Root Cause (M01)',
-  'Phương án & Hành động đề xuất (M02–M03)',
-  'Chỉ số / Đầu ra cam kết',
-  'Trạng thái',
-]
-
-const INITIAL_TARGET_ROWS: string[][] = [
-  [
-    'Sản xuất (SX)',
-    'Nâng P từ 71,5% → ≥88,0%; đạt ≥40.000 SP/tháng',
-    'Phân rã 6.456p tổn thất; chứng minh ST-03 (2.345p) & ST-02 (1.566p) kéo tụt nhịp chuyền',
-    'Xóa thao tác bấm nút tay ST-03, cân bằng chuyền & bố trí thêm ~13 ca bổ sung tháng 3',
-    'OEE ≥77%, tổng tổn thất ≤2.850p, ≥40.000 SP/tháng',
-    'Đang phân tích',
-  ],
-  [
-    'Kỹ thuật (KT)',
-    'Nâng A từ 67,5% → ≥88,0% (cắt giảm dừng kỹ thuật)',
-    'Chứng minh cảm biến ST-03 quá hạn hiệu chuẩn (1.010p) & đồ gá 16 bu-lông ST-02 mòn ren (590p)',
-    'Hiệu chuẩn/thay cảm biến ST-03, gia cố chốt cửa & cải tiến đồ gá kẹp nhanh SMED tại ST-02',
-    'Giảm >1.400p dừng kỹ thuật; MTTR <25p/lần',
-    'Đang phân tích',
-  ],
-  [
-    'Chất lượng (QC)',
-    'Giữ Q ≥99,5%; kéo lỗi khách hàng ≤500 ppm',
-    'Truy vết 470 Rework & 56 Scrap tập trung tại ST-03 (48,9%) và tác động lô vỏ nhựa LOT-B',
-    'Siết dưỡng kiểm ST-03, chuẩn hóa mẫu đầu sau đổi mã ST-02 & xử lý phân loại lô LOT-B',
-    'Lỗi lọt KH giảm từ 1.100 ppm xuống ≤500 ppm',
-    'Đang phân tích',
-  ],
-  [
-    'An toàn (EHS)',
-    'Xóa bỏ 100% dừng khẩn cấp & rủi ro thao tác',
-    'Liên kết 6 vụ Near-Miss (NM-L3-01..06) với khe kẹp 25mm ST-02, găng tay rộng & khay cao 1.650mm',
-    'Giải ngân gói 140tr: lắp ngắt khí ST-02, khóa liên động ST-03, cấp PPE đúng cỡ & hạ khay ST-04',
-    'Nghiệm thu đạt 6/6 điểm an toàn trước tăng tốc',
-    'Đang phân tích',
-  ],
-  [
-    'Nhân sự (HR)',
-    'Xóa dừng chờ người (280p); đủ định biên Ca 2',
-    'Đối soát Ca 1 (16–19/30 CN độc lập) & dự báo Ngày 56 thiếu 3 CN + 1 QC (NS-01, 02, 03, 05)',
-    'Giải ngân 200tr đào tạo thực hành bù trên máy, điều chỉnh lịch học & bố trí xe đưa đón sau 22h',
-    'Đủ 32 CN + 5 QC đạt chuẩn đứng trạm trước N56',
-    'Đang phân tích',
-  ],
-  [
-    'Tài chính (TC)',
-    'Cân đối toàn bộ phương án trong trần 986,6 triệu',
-    'Thẩm định tổn thất 26 ca (81,6tr lỗi + 1.620tr vận hành) & khóa 630tr bắt buộc + 93,4tr tăng ca',
-    'Thẩm định dự toán sáng kiến các phòng & chi phí chạy ca bổ sung trên OEE_Sandbox',
-    'Tổng chi cải tiến + ca bổ sung ≤986,6 triệu đồng',
-    'Đang phân tích',
-  ],
-]
-
-const TARGET_STORAGE_KEY = 'we26_overview_target_sheet_v1'
+const KPI_STORAGE_KEY = 'we26_overview_kpis_v1'
+const WF_STORAGE_KEY = 'we26_overview_workflow_v1'
 
 export function Home() {
   const { profile } = useAuth()
+  const isAdmin = profile?.role === 'admin'
+
   const [selectedStation, setSelectedStation] = useState<StationId>('ST-03')
   const [metricMode, setMetricMode] = useState<LossMetricMode>('total')
-  const [activeStageId, setActiveStageId] = useState<string>('MA')
 
-  const [targetRows, setTargetRows] = useState<string[][]>(() => {
+  // State cho 4 thẻ KPI (Admin chỉnh sửa & cắt bớt)
+  const [kpis, setKpis] = useState<KpiCardItem[]>(() => {
     try {
-      const saved = localStorage.getItem(TARGET_STORAGE_KEY)
+      const saved = localStorage.getItem(KPI_STORAGE_KEY)
       if (saved) return JSON.parse(saved)
     } catch {}
-    return INITIAL_TARGET_ROWS.map((r) => [...r])
+    return INITIAL_KPI_CARDS
   })
-  const [editingCell, setEditingCell] = useState<{ r: number; c: number } | null>(null)
-  const [draftText, setDraftText] = useState('')
+  const [editingKpis, setEditingKpis] = useState(false)
+
+  // State cho Workflow DMAIC 150 phút (Admin chỉnh sửa & cắt bớt)
+  const [workflowSteps, setWorkflowSteps] = useState<WorkflowStepItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(WF_STORAGE_KEY)
+      if (saved) return JSON.parse(saved)
+    } catch {}
+    return INITIAL_DMAIC_WORKFLOW
+  })
+  const [activeStageId, setActiveStageId] = useState<string>('MA')
+  const [editingWf, setEditingWf] = useState(false)
 
   useEffect(() => {
     try {
-      localStorage.setItem(TARGET_STORAGE_KEY, JSON.stringify(targetRows))
+      localStorage.setItem(KPI_STORAGE_KEY, JSON.stringify(kpis))
     } catch {}
-  }, [targetRows])
+  }, [kpis])
 
-  function startEditCell(r: number, c: number) {
-    setEditingCell({ r, c })
-    setDraftText(targetRows[r]?.[c] ?? '')
+  useEffect(() => {
+    try {
+      localStorage.setItem(WF_STORAGE_KEY, JSON.stringify(workflowSteps))
+    } catch {}
+  }, [workflowSteps])
+
+  function resetKpis() {
+    setKpis(INITIAL_KPI_CARDS)
+    localStorage.removeItem(KPI_STORAGE_KEY)
+    setEditingKpis(false)
   }
 
-  function commitTargetCell(r: number, c: number) {
-    setTargetRows((prev) => {
-      const next = prev.map((row) => [...row])
-      next[r][c] = draftText
-      return next
-    })
-    setEditingCell(null)
+  function resetWorkflow() {
+    setWorkflowSteps(INITIAL_DMAIC_WORKFLOW)
+    localStorage.removeItem(WF_STORAGE_KEY)
+    setActiveStageId('MA')
+    setEditingWf(false)
   }
 
-  function addTargetRow() {
-    setTargetRows((prev) => [
-      ...prev,
-      ['Liên phòng / Bổ sung', 'Tăng OEE & Sản lượng', 'Nhập phát hiện mới...', 'Nhập hành động triển khai...', 'Chỉ số cam kết', 'Mới thêm'],
-    ])
-  }
-
-  function resetTargetSheet() {
-    const fresh = INITIAL_TARGET_ROWS.map((r) => [...r])
-    setTargetRows(fresh)
-    localStorage.removeItem(TARGET_STORAGE_KEY)
-    setEditingCell(null)
-  }
-
-  function exportTargetCsv() {
-    const allRows = [TARGET_SHEET_HEADERS, ...targetRows]
-    const csv = allRows
-      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-      .join('\n')
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'WE26_Target_Sheet_6_PhongBan.csv'
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  // Dữ liệu Pareto động cho biểu đồ cột đứng + đường tích lũy %
   const paretoItems = useMemo(() => {
     const sorted = [...STATION_LOSS_DATA].sort((a, b) => {
       const va = metricMode === 'total' ? a.totalMin : metricMode === 'stop' ? a.stopMin : a.slowMin
@@ -334,10 +315,15 @@ export function Home() {
   }, [metricMode])
 
   const yMax = metricMode === 'total' ? 2500 : metricMode === 'stop' ? 1800 : 900
-  const yTicks = metricMode === 'total' ? [0, 500, 1000, 1500, 2000, 2500] : metricMode === 'stop' ? [0, 450, 900, 1350, 1800] : [0, 300, 600, 900]
+  const yTicks =
+    metricMode === 'total'
+      ? [0, 500, 1000, 1500, 2000, 2500]
+      : metricMode === 'stop'
+        ? [0, 450, 900, 1350, 1800]
+        : [0, 300, 600, 900]
 
   const activeStation = STATION_LOSS_DATA.find((s) => s.id === selectedStation) ?? STATION_LOSS_DATA[0]
-  const activeStage = DMAIC_WORKFLOW.find((w) => w.id === activeStageId) ?? DMAIC_WORKFLOW[1]
+  const activeStage = workflowSteps.find((w) => w.id === activeStageId) ?? workflowSteps[0]
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-12">
@@ -356,12 +342,12 @@ export function Home() {
             )}
           </div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-[26px]">
-            Tối Ưu OEE & Nâng Công Suất Dây Chuyền 3 (Line 3)
+            Tối Ưu OEE &amp; Nâng Công Suất Dây Chuyền 3 (Line 3)
           </h1>
           <p className="text-sm text-slate-300">
             Hiện trạng 26 ca: <b className="text-amber-300">OEE 48,0%</b> (~10.000 SP/tháng) → Mục tiêu 90 ngày:{' '}
-            <b className="text-teal-300">OEE ≥ 67% (N75) & ≥ 77% (N90)</b> · <b className="text-white">≥ 40.000 SP/tháng</b> · Trần Pool{' '}
-            <b className="text-white">1.710 triệu</b>.
+            <b className="text-teal-300">OEE ≥ 67% (N75) &amp; ≥ 77% (N90)</b> ·{' '}
+            <b className="text-white">≥ 40.000 SP/tháng</b> · Trần Pool <b className="text-white">1.710 triệu</b>.
           </p>
         </div>
 
@@ -369,84 +355,213 @@ export function Home() {
           to="/projects"
           className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-500 px-6 text-sm font-extrabold text-slate-950 shadow-xs transition hover:bg-teal-400"
         >
-          Mở Nhiệm Vụ & Bảng Tính Phòng Ban <ArrowRight size={16} />
+          Mở Nhiệm Vụ &amp; Bảng Tính Phòng Ban <ArrowRight size={16} />
         </Link>
       </section>
 
-      {/* 2. 4 THẺ KPI NỀN TẢNG */}
-      <section aria-label="Chỉ số nền tảng Line 3" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
-            <span>HIỆU SUẤT OEE (A × P × Q)</span>
-            <Activity size={15} className="text-amber-500" />
+      {/* 2. 4 THẺ KPI NỀN TẢNG (ADMIN ĐƯỢC CHỈNH SỬA / CẮT BỚT NỘI DUNG) */}
+      <section aria-label="Chỉ số nền tảng Line 3" className="space-y-2.5">
+        {isAdmin && (
+          <div className="flex items-center justify-end gap-2">
+            {editingKpis && (
+              <button
+                type="button"
+                onClick={resetKpis}
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <RotateCcw size={12} /> Khôi phục KPI gốc
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setEditingKpis((v) => !v)}
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold transition ${
+                editingKpis ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white hover:bg-slate-800'
+              }`}
+            >
+              {editingKpis ? (
+                <>
+                  <Check size={12} /> Xong KPI
+                </>
+              ) : (
+                <>
+                  <Pencil size={11} /> Sửa thẻ KPI
+                </>
+              )}
+            </button>
           </div>
-          <div className="mt-2 text-3xl font-extrabold tracking-tight text-amber-600">48,0%</div>
-          <div className="mt-1.5 text-xs font-semibold text-slate-600">
-            A: 67,5% · P: 71,5% · Q: 99,4%
-          </div>
-          <div className="mt-1 text-[11px] font-bold text-teal-700">Cổng N75: ≥ 67% · Đích N90: ≥ 77%</div>
-        </div>
+        )}
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
-            <span>TỔN THẤT THỜI GIAN (26 CA)</span>
-            <Clock size={15} className="text-rose-600" />
-          </div>
-          <div className="mt-2 text-3xl font-extrabold tracking-tight text-rose-600">6.456 phút</div>
-          <div className="mt-1.5 text-xs font-semibold text-slate-600">
-            Dừng ≥5p: 4.060p · Chậm &lt;5p: 2.396p
-          </div>
-          <div className="mt-1 text-[11px] font-bold text-slate-500">Chiếm 51,7% quỹ 12.480 phút KH</div>
-        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {kpis.map((item, idx) => {
+            const valColor =
+              item.tone === 'amber'
+                ? 'text-amber-600'
+                : item.tone === 'rose'
+                  ? 'text-rose-600'
+                  : item.tone === 'indigo'
+                    ? 'text-indigo-700'
+                    : 'text-slate-900'
+            const Icon =
+              item.tone === 'amber'
+                ? Activity
+                : item.tone === 'rose'
+                  ? Clock
+                  : item.tone === 'indigo'
+                    ? ShieldAlert
+                    : Target
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
-            <span>SẢN LƯỢNG & CHẤT LƯỢNG</span>
-            <Target size={15} className="text-teal-600" />
-          </div>
-          <div className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">1.100 ppm</div>
-          <div className="mt-1.5 text-xs font-semibold text-slate-600">
-            470 Rework · 56 Scrap · 9.984 SP đạt
-          </div>
-          <div className="mt-1 text-[11px] font-bold text-rose-600">Mục tiêu: ≤ 500 ppm & ≥ 40.000 SP/tháng</div>
-        </div>
+            return (
+              <div
+                key={item.id}
+                className={`rounded-2xl border bg-white p-5 shadow-2xs ${
+                  editingKpis ? 'border-teal-400 ring-1 ring-teal-200' : 'border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+                  {editingKpis && isAdmin ? (
+                    <input
+                      value={item.label}
+                      onChange={(e) =>
+                        setKpis((prev) => prev.map((k, i) => (i === idx ? { ...k, label: e.target.value } : k)))
+                      }
+                      className="w-full rounded border border-slate-300 px-1.5 py-0.5 text-[11px] font-bold text-slate-800"
+                    />
+                  ) : (
+                    <span>{item.label}</span>
+                  )}
+                  {editingKpis && isAdmin && kpis.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setKpis((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-rose-500 hover:text-rose-700"
+                      title="Xóa thẻ này"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  ) : (
+                    <Icon size={15} className="shrink-0 text-slate-400" />
+                  )}
+                </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
-            <span>POOL NGÂN SÁCH 90 NGÀY</span>
-            <ShieldAlert size={15} className="text-indigo-600" />
-          </div>
-          <div className="mt-2 text-3xl font-extrabold tracking-tight text-indigo-700">986,6 tr</div>
-          <div className="mt-1.5 text-xs font-semibold text-slate-600">
-            Pool 1.710tr − 630tr cố định − 93,4tr TC
-          </div>
-          <div className="mt-1 text-[11px] font-bold text-slate-500">Quỹ khả dụng ghép sáng kiến & ca thêm</div>
+                {editingKpis && isAdmin ? (
+                  <div className="mt-2 space-y-1.5">
+                    <input
+                      value={item.value}
+                      onChange={(e) =>
+                        setKpis((prev) => prev.map((k, i) => (i === idx ? { ...k, value: e.target.value } : k)))
+                      }
+                      className={`w-full rounded border border-slate-300 px-2 py-1 text-xl font-extrabold ${valColor}`}
+                    />
+                    <input
+                      value={item.sub1}
+                      onChange={(e) =>
+                        setKpis((prev) => prev.map((k, i) => (i === idx ? { ...k, sub1: e.target.value } : k)))
+                      }
+                      placeholder="Dòng phụ 1 (để trống nếu muốn cắt)"
+                      className="w-full rounded border border-slate-200 px-2 py-1 text-xs text-slate-700"
+                    />
+                    <input
+                      value={item.sub2}
+                      onChange={(e) =>
+                        setKpis((prev) => prev.map((k, i) => (i === idx ? { ...k, sub2: e.target.value } : k)))
+                      }
+                      placeholder="Dòng phụ 2 (để trống nếu muốn cắt)"
+                      className="w-full rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className={`mt-2 text-3xl font-extrabold tracking-tight ${valColor}`}>{item.value}</div>
+                    {item.sub1 && <div className="mt-1.5 text-xs font-semibold text-slate-600">{item.sub1}</div>}
+                    {item.sub2 && <div className="mt-1 text-[11px] font-bold text-teal-700">{item.sub2}</div>}
+                  </>
+                )}
+              </div>
+            )
+          })}
         </div>
       </section>
 
-      {/* 3. WORKFLOW DMAIC XUYÊN SUỐT 150 PHÚT */}
+      {/* 3. WORKFLOW DMAIC XUYÊN SUỐT 150 PHÚT (ADMIN ĐƯỢC SỬA / CẮT BỚT NỘI DUNG) */}
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Workflow size={18} className="text-teal-700" />
             <h2 className="text-base font-bold text-slate-900">
-              Workflow Xuyên Suốt Dự Án — Lộ Trình DMAIC & 3 Cổng Kiểm Soát (150 Phút)
+              Workflow Xuyên Suốt Dự Án — Lộ Trình DMAIC &amp; 3 Cổng Kiểm Soát (150 Phút)
             </h2>
           </div>
-          <span className="text-xs font-medium text-slate-500">
-            Bấm vào từng giai đoạn để xem mục tiêu & đầu ra bắt buộc
-          </span>
+
+          <div className="flex items-center gap-2">
+            {!editingWf && (
+              <span className="text-xs font-medium text-slate-500">
+                Bấm vào từng giai đoạn để xem mục tiêu &amp; đầu ra bắt buộc
+              </span>
+            )}
+            {isAdmin && (
+              <>
+                {editingWf && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWorkflowSteps((prev) => [
+                          ...prev,
+                          {
+                            id: `S-${Date.now()}`,
+                            time: '15p',
+                            stage: 'CHẶNG MỚI',
+                            title: 'Tiêu đề chặng',
+                            isGate: false,
+                            focus: 'Nội dung hành động...',
+                            deliverable: 'Đầu ra...',
+                          },
+                        ])
+                      }
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-teal-300 bg-teal-50 px-2.5 text-[11px] font-bold text-teal-800"
+                    >
+                      <Plus size={12} /> Thêm chặng
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetWorkflow}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-[11px] font-semibold text-slate-700"
+                    >
+                      <RotateCcw size={12} /> Khôi phục
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setEditingWf((v) => !v)}
+                  className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold transition ${
+                    editingWf ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white hover:bg-slate-800'
+                  }`}
+                >
+                  {editingWf ? (
+                    <>
+                      <Check size={12} /> Lưu Workflow
+                    </>
+                  ) : (
+                    <>
+                      <Pencil size={11} /> Sửa Workflow
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
-          {DMAIC_WORKFLOW.map((step) => {
-            const isSelected = activeStageId === step.id
+          {workflowSteps.map((step, sIdx) => {
+            const isSelected = activeStage?.id === step.id
             return (
-              <button
+              <div
                 key={step.id}
-                type="button"
                 onClick={() => setActiveStageId(step.id)}
-                className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
+                className={`relative flex cursor-pointer flex-col justify-between rounded-xl border p-3 text-left transition ${
                   step.isGate
                     ? isSelected
                       ? 'border-amber-600 bg-amber-500 text-slate-950 ring-2 ring-amber-600'
@@ -459,42 +574,119 @@ export function Home() {
                 <div>
                   <div className="flex items-center justify-between gap-1 text-[10px] font-extrabold uppercase tracking-wider opacity-80">
                     <span>{step.stage}</span>
-                    {step.isGate && <Flag size={11} />}
+                    {editingWf && isAdmin && workflowSteps.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setWorkflowSteps((prev) => prev.filter((_, i) => i !== sIdx))
+                        }}
+                        className="rounded bg-rose-500 p-0.5 text-white hover:bg-rose-600"
+                        title="Xóa chặng này"
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    ) : (
+                      step.isGate && <Flag size={11} />
+                    )}
                   </div>
                   <div className="mt-1 text-xs font-extrabold">{step.time}</div>
                   <div className="mt-1 line-clamp-2 text-[11px] font-semibold leading-snug">{step.title}</div>
                 </div>
-              </button>
+              </div>
             )
           })}
         </div>
 
-        <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 md:grid-cols-12">
-          <div className="space-y-1 md:col-span-7">
-            <div className="flex items-center gap-2">
-              <span
-                className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                  activeStage.isGate ? 'bg-amber-500 text-slate-950' : 'bg-teal-700 text-white'
-                }`}
-              >
-                {activeStage.stage} · {activeStage.time}
-              </span>
-              <h3 className="text-sm font-bold text-slate-900">{activeStage.title}</h3>
+        {/* Chi tiết giai đoạn đang chọn (Admin sửa trực tiếp tại đây) */}
+        {activeStage && (
+          <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 md:grid-cols-12">
+            <div className="space-y-2 md:col-span-7">
+              {editingWf && isAdmin ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      value={activeStage.stage}
+                      onChange={(e) =>
+                        setWorkflowSteps((prev) =>
+                          prev.map((s) => (s.id === activeStage.id ? { ...s, stage: e.target.value } : s))
+                        )
+                      }
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
+                    />
+                    <input
+                      value={activeStage.time}
+                      onChange={(e) =>
+                        setWorkflowSteps((prev) =>
+                          prev.map((s) => (s.id === activeStage.id ? { ...s, time: e.target.value } : s))
+                        )
+                      }
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
+                    />
+                    <input
+                      value={activeStage.title}
+                      onChange={(e) =>
+                        setWorkflowSteps((prev) =>
+                          prev.map((s) => (s.id === activeStage.id ? { ...s, title: e.target.value } : s))
+                        )
+                      }
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={activeStage.focus}
+                    onChange={(e) =>
+                      setWorkflowSteps((prev) =>
+                        prev.map((s) => (s.id === activeStage.id ? { ...s, focus: e.target.value } : s))
+                      )
+                    }
+                    className="w-full rounded border border-teal-400 bg-white p-2 text-xs text-slate-900"
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                        activeStage.isGate ? 'bg-amber-500 text-slate-950' : 'bg-teal-700 text-white'
+                      }`}
+                    >
+                      {activeStage.stage} · {activeStage.time}
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-900">{activeStage.title}</h3>
+                  </div>
+                  <p className="pt-1 text-xs leading-relaxed text-slate-700">
+                    <b className="text-slate-900">Trọng tâm hành động:</b> {activeStage.focus}
+                  </p>
+                </>
+              )}
             </div>
-            <p className="pt-1 text-xs leading-relaxed text-slate-700">
-              <b className="text-slate-900">Trọng tâm hành động:</b> {activeStage.focus}
-            </p>
-          </div>
-          <div className="flex flex-col justify-center rounded-lg border border-teal-200 bg-white p-3.5 md:col-span-5">
-            <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-teal-700">
-              <CheckCircle2 size={13} /> Đầu ra bắt buộc của chặng này
+
+            <div className="flex flex-col justify-center rounded-lg border border-teal-200 bg-white p-3.5 md:col-span-5">
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-teal-700">
+                <CheckCircle2 size={13} /> Đầu ra bắt buộc của chặng này
+              </div>
+              {editingWf && isAdmin ? (
+                <textarea
+                  rows={2}
+                  value={activeStage.deliverable}
+                  onChange={(e) =>
+                    setWorkflowSteps((prev) =>
+                      prev.map((s) => (s.id === activeStage.id ? { ...s, deliverable: e.target.value } : s))
+                    )
+                  }
+                  className="mt-1.5 w-full rounded border border-teal-400 bg-white p-1.5 text-xs font-semibold text-slate-900"
+                />
+              ) : (
+                <p className="mt-1 text-xs font-semibold leading-relaxed text-slate-900">{activeStage.deliverable}</p>
+              )}
             </div>
-            <p className="mt-1 text-xs font-semibold leading-relaxed text-slate-900">{activeStage.deliverable}</p>
           </div>
-        </div>
+        )}
       </section>
 
-      {/* 4. BIỂU ĐỒ PARETO CỘT ĐỨNG + ĐƯỜNG TÍCH LŨY % (CHUẨN KỸ THUẬT) */}
+      {/* 4. BIỂU ĐỒ PARETO CỘT ĐỨNG + ĐƯỜNG TÍCH LŨY % */}
       <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -541,11 +733,9 @@ export function Home() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* Cột trái: Biểu đồ Pareto Cột Đứng Dual-Axis SVG */}
           <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/40 p-4 lg:col-span-7">
             <div className="w-full overflow-x-auto">
               <svg viewBox="0 0 560 310" className="w-full min-w-[460px] select-none">
-                {/* Lưới ngang & Nhãn 2 trục tung */}
                 {yTicks.map((tick) => {
                   const yPos = 245 - (tick / yMax) * 195
                   return (
@@ -567,7 +757,6 @@ export function Home() {
                   )
                 })}
 
-                {/* Đường chuẩn Pareto 80% */}
                 <line
                   x1="58"
                   y1={245 - 0.8 * 195}
@@ -581,7 +770,6 @@ export function Home() {
                   Ngưỡng 80%
                 </text>
 
-                {/* Tiêu đề 2 trục tung */}
                 <text x="16" y="148" transform="rotate(-90 16 148)" textAnchor="middle" className="fill-slate-600 text-[10px] font-bold">
                   Phút tổn thất
                 </text>
@@ -589,96 +777,41 @@ export function Home() {
                   Tích lũy (%)
                 </text>
 
-                {/* Trục tọa độ */}
                 <line x1="58" y1="50" x2="58" y2="245" stroke="#64748b" strokeWidth="1.2" />
                 <line x1="495" y1="50" x2="495" y2="245" stroke="#64748b" strokeWidth="1.2" />
                 <line x1="58" y1="245" x2="495" y2="245" stroke="#64748b" strokeWidth="1.2" />
 
-                {/* Các cột đứng Pareto */}
                 {paretoItems.map((item, idx) => {
                   const slotW = 437 / paretoItems.length
                   const barW = 56
                   const cx = 58 + slotW * idx + slotW / 2
                   const bx = cx - barW / 2
-
                   const totalH = (item.value / yMax) * 195
                   const by = 245 - totalH
-
                   const stopH = (item.stopMin / yMax) * 195
                   const slowH = (item.slowMin / yMax) * 195
-
                   const isSelected = selectedStation === item.id
                   const isTopVital = idx < 2
 
                   return (
-                    <g
-                      key={item.id}
-                      onClick={() => setSelectedStation(item.id)}
-                      className="cursor-pointer"
-                    >
+                    <g key={item.id} onClick={() => setSelectedStation(item.id)} className="cursor-pointer">
                       {metricMode === 'total' ? (
                         <>
-                          {/* Phần dưới: Dừng >= 5p */}
-                          <rect
-                            x={bx}
-                            y={245 - stopH}
-                            width={barW}
-                            height={stopH}
-                            fill={isTopVital ? '#1e293b' : '#94a3b8'}
-                            rx="2"
-                          />
-                          {/* Phần trên: Chạy chậm < 5p */}
-                          <rect
-                            x={bx}
-                            y={245 - stopH - slowH}
-                            width={barW}
-                            height={slowH}
-                            fill={isTopVital ? '#f59e0b' : '#cbd5e1'}
-                            rx="2"
-                          />
+                          <rect x={bx} y={245 - stopH} width={barW} height={stopH} fill={isTopVital ? '#1e293b' : '#94a3b8'} rx="2" />
+                          <rect x={bx} y={245 - stopH - slowH} width={barW} height={slowH} fill={isTopVital ? '#f59e0b' : '#cbd5e1'} rx="2" />
                         </>
                       ) : (
-                        <rect
-                          x={bx}
-                          y={by}
-                          width={barW}
-                          height={totalH}
-                          fill={isTopVital ? '#1e293b' : '#94a3b8'}
-                          rx="3"
-                        />
+                        <rect x={bx} y={by} width={barW} height={totalH} fill={isTopVital ? '#1e293b' : '#94a3b8'} rx="3" />
                       )}
 
-                      {/* Viền highlight khi đang chọn trạm */}
                       {isSelected && (
-                        <rect
-                          x={bx - 3}
-                          y={by - 3}
-                          width={barW + 6}
-                          height={totalH + 6}
-                          fill="none"
-                          stroke="#0d9488"
-                          strokeWidth="2.2"
-                          rx="5"
-                        />
+                        <rect x={bx - 3} y={by - 3} width={barW + 6} height={totalH + 6} fill="none" stroke="#0d9488" strokeWidth="2.2" rx="5" />
                       )}
 
-                      {/* Giá trị phút ngay trên đỉnh cột */}
-                      <text
-                        x={cx}
-                        y={by - 7}
-                        textAnchor="middle"
-                        className="fill-slate-900 font-mono text-[11px] font-extrabold"
-                      >
+                      <text x={cx} y={by - 7} textAnchor="middle" className="fill-slate-900 font-mono text-[11px] font-extrabold">
                         {item.value.toLocaleString('vi-VN')}
                       </text>
-
-                      {/* Nhãn trạm dưới trục hoành */}
-                      <text
-                        x={cx}
-                        y="263"
-                        textAnchor="middle"
-                        className={`text-[11px] font-bold ${isSelected ? 'fill-teal-700' : 'fill-slate-800'}`}
-                      >
+                      <text x={cx} y="263" textAnchor="middle" className={`text-[11px] font-bold ${isSelected ? 'fill-teal-700' : 'fill-slate-800'}`}>
                         {item.code}
                       </text>
                       <text x={cx} y="277" textAnchor="middle" className="fill-slate-500 text-[10px]">
@@ -688,7 +821,6 @@ export function Home() {
                   )
                 })}
 
-                {/* Đường tích lũy % Pareto */}
                 <polyline
                   fill="none"
                   stroke="#0f172a"
@@ -703,7 +835,6 @@ export function Home() {
                     .join(' ')}
                 />
 
-                {/* Các điểm tròn & nhãn % trên đường tích lũy */}
                 {paretoItems.map((item, idx) => {
                   const slotW = 437 / paretoItems.length
                   const cx = 58 + slotW * idx + slotW / 2
@@ -711,12 +842,7 @@ export function Home() {
                   return (
                     <g key={`pt-${item.id}`} onClick={() => setSelectedStation(item.id)} className="cursor-pointer">
                       <circle cx={cx} cy={cy} r="4.5" fill="#0f172a" stroke="#ffffff" strokeWidth="1.5" />
-                      <text
-                        x={cx}
-                        y={cy - 9}
-                        textAnchor="middle"
-                        className="fill-indigo-700 font-mono text-[10px] font-extrabold"
-                      >
+                      <text x={cx} y={cy - 9} textAnchor="middle" className="fill-indigo-700 font-mono text-[10px] font-extrabold">
                         {item.cumShare.toFixed(0)}%
                       </text>
                     </g>
@@ -725,32 +851,22 @@ export function Home() {
               </svg>
             </div>
 
-            {/* Chú thích biểu đồ */}
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-[11px] text-slate-600">
               <div className="flex flex-wrap items-center gap-3">
-                {metricMode === 'total' ? (
-                  <>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-xs bg-slate-800" /> Dừng ≥5p (Trạm trọng tâm)
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-xs bg-amber-500" /> Chạy chậm &lt;5p
-                    </span>
-                  </>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-slate-800" /> Nhóm trạm trọng tâm (Vital Few)
-                  </span>
-                )}
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3 bg-slate-900" /> Đường tích lũy (%)
+                  <span className="h-2.5 w-2.5 rounded-xs bg-slate-800" /> Dừng ≥5p
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-amber-500" /> Chạy chậm &lt;5p
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3 bg-slate-900" /> Tích lũy (%)
                 </span>
               </div>
               <span className="font-bold text-teal-700">ST-03 + ST-02 = 60,6% tổng tổn thất</span>
             </div>
           </div>
 
-          {/* Cột phải: Bằng chứng Root Cause của trạm đang chọn */}
           <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-900 p-5 text-white lg:col-span-5">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -806,108 +922,6 @@ export function Home() {
               </Link>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* 5. TARGET SHEET 6 PHÒNG BAN (CHỈNH SỬA TRỰC TIẾP NHƯ GOOGLE SHEETS) */}
-      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
-              <Table2 size={18} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Target Sheet 6 Phòng Ban — Phân Công Mục Tiêu & Phương Án Tăng OEE
-              </h2>
-              <p className="text-xs text-slate-500">
-                Bấm trực tiếp vào bất kỳ ô nào để cập nhật Root Cause, phương án triển khai & chỉ số cam kết của phòng bạn (tự động lưu).
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={addTargetRow}
-              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
-            >
-              <Plus size={13} /> Thêm dòng
-            </button>
-            <button
-              type="button"
-              onClick={resetTargetSheet}
-              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <RotateCcw size={13} /> Khôi phục mẫu
-            </button>
-            <button
-              type="button"
-              onClick={exportTargetCsv}
-              className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
-            >
-              <Download size={13} /> Xuất CSV
-            </button>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto rounded-xl border border-slate-300">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="bg-slate-900 text-white">
-                <th className="w-9 border-r border-slate-700 px-2 py-2.5 text-center font-mono text-[11px]">#</th>
-                {TARGET_SHEET_HEADERS.map((h) => (
-                  <th key={h} className="border-r border-slate-700 px-3 py-2.5 font-bold">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {targetRows.map((row, rIdx) => (
-                <tr key={rIdx} className="bg-white hover:bg-indigo-50/30">
-                  <td className="border-r border-slate-200 bg-slate-50 px-2 py-2.5 text-center font-mono text-[11px] font-bold text-slate-500">
-                    {rIdx + 1}
-                  </td>
-                  {TARGET_SHEET_HEADERS.map((_, cIdx) => {
-                    const isEditing = editingCell?.r === rIdx && editingCell?.c === cIdx
-                    const val = row[cIdx] ?? ''
-                    return (
-                      <td
-                        key={cIdx}
-                        onClick={() => {
-                          if (!isEditing) startEditCell(rIdx, cIdx)
-                        }}
-                        className={`min-w-36 max-w-xs cursor-text border-r border-slate-200 px-3 py-2.5 align-top transition ${
-                          isEditing ? 'bg-indigo-50/70 ring-2 ring-inset ring-indigo-600' : ''
-                        } ${cIdx === 0 ? 'font-extrabold text-slate-900' : 'text-slate-700'}`}
-                      >
-                        {isEditing ? (
-                          <textarea
-                            autoFocus
-                            rows={3}
-                            value={draftText}
-                            onChange={(e) => setDraftText(e.target.value)}
-                            onBlur={() => commitTargetCell(rIdx, cIdx)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.shiftKey) {
-                                e.preventDefault()
-                                commitTargetCell(rIdx, cIdx)
-                              }
-                              if (e.key === 'Escape') setEditingCell(null)
-                            }}
-                            className="w-full resize-none bg-white p-1 text-xs leading-relaxed text-slate-900 focus:outline-none"
-                          />
-                        ) : (
-                          <div className="whitespace-pre-line leading-relaxed">{val || '\u00A0'}</div>
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       </section>
     </div>

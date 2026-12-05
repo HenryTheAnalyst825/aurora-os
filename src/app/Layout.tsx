@@ -15,7 +15,7 @@ const GROUPS: Group[] = [
   { title: 'Làm việc', items: [
     { to: '/', label: 'Tổng quan', icon: LayoutDashboard },
     { to: '/board', label: 'Lịch & Công việc', icon: Columns3 },
-    { to: '/chat', label: 'Chat', icon: MessageSquare },
+    { to: '/chat', label: 'Communication Channel', icon: MessageSquare },
     { to: '/documents', label: 'Tài liệu', icon: FileText },
   ] },
   { title: 'Game & Thưởng', items: [

@@ -1,51 +1,1156 @@
-import { useEffect } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { fetchChannels, fetchDms } from './api'
-import { ChannelList } from './ChannelList'
-import { Thread } from './Thread'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Calendar,
+  Check,
+  FileText,
+  FolderKanban,
+  Hash,
+  Inbox,
+  Mail,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  Reply,
+  Search,
+  Send,
+  Trash2,
+  User,
+  Users,
+  Video,
+  X,
+} from 'lucide-react'
+import { supabase } from '../../lib/supabase'
+import { useAuth } from '../auth/AuthProvider'
+
+type ChannelItem = {
+  id: string
+  name: string
+  type?: 'general' | 'department' | 'project' | 'dm'
+}
+
+type MemberUser = {
+  id: string
+  full_name: string
+  employee_code?: string
+  role?: string
+  departments?: { name: string } | null
+}
+
+type ChatMessage = {
+  id: string
+  channel_id: string
+  sender_id: string
+  sender_name: string
+  content: string
+  file_url?: string | null
+  file_name?: string | null
+  created_at: string
+}
+
+type OutlookEmail = {
+  id: string
+  kind: 'mail' | 'meeting'
+  tag: string
+  subject: string
+  fromId: string
+  fromName: string
+  fromDept: string
+  toLabel: string
+  ccLabel: string
+  body: string
+  attachmentName?: string
+  attachmentUrl?: string
+  meetingGate?: string
+  meetingTime?: string
+  meetingRoom?: string
+  meetingStatus?: 'pending' | 'accepted' | 'declined'
+  createdAt: string
+  replies: { sender: string; time: string; text: string }[]
+}
+
+const DEFAULT_CHANNELS: ChannelItem[] = [
+  { id: 'general-factory', name: 'general-factory', type: 'general' },
+  { id: 'phong-san-xuat', name: 'phong-san-xuat', type: 'department' },
+  { id: 'phong-qc', name: 'phong-qc', type: 'department' },
+  { id: 'phong-rd', name: 'phong-rd', type: 'department' },
+  { id: 'phong-ehs', name: 'phong-ehs', type: 'department' },
+  { id: 'phong-hr', name: 'phong-hr', type: 'department' },
+  { id: 'phong-tai-chinh', name: 'phong-tai-chinh', type: 'department' },
+  { id: 'du-an-line-3', name: 'Mở rộng dây chuyền +30% sản lượng', type: 'project' },
+]
+
+const OUTLOOK_PREFIX = '__OUTLOOK_JSON__:'
 
 export function ChatPage() {
-  const { channelId } = useParams()
-  const navigate = useNavigate()
-  const ch = useQuery({ queryKey: ['channels'], queryFn: fetchChannels })
-  const dm = useQuery({ queryKey: ['dms'], queryFn: fetchDms })
-  const channels = ch.data ?? []
-  const dms = dm.data ?? []
-  const channel = channels.find((c) => c.id === channelId)
-  const activeDm = dms.find((d) => d.dm_channel_id === channelId)
-  const title = activeDm ? activeDm.other_name : channel ? `# ${channel.name}` : ''
+  const { profile } = useAuth()
+  const isAdmin = profile?.role === 'admin'
+  const myId = profile?.id ?? 'guest'
+  const myName = profile?.full_name ?? 'Thành viên'
+  const myDept = profile?.departments?.name ?? 'Vận hành'
 
-  // Màn hình lớn: tự mở kênh chung đầu tiên
+  // Chuyển đổi giữa 2 hệ thống độc lập: Teams Chat vs Outlook Mail
+  const [commMode, setCommMode] = useState<'teams' | 'outlook'>('teams')
+
+  // =========================================================================
+  // STATE CHO TEAMS CHAT (KÊNH + PHÒNG BAN + DM CÁ NHÂN 1-1)
+  // =========================================================================
+  const [channels, setChannels] = useState<ChannelItem[]>(DEFAULT_CHANNELS)
+  const [activeChannelId, setActiveChannelId] = useState<string>('general-factory')
+  const [activeDmUser, setActiveDmUser] = useState<MemberUser | null>(null)
+  const [recentDmUsers, setRecentDmUsers] = useState<MemberUser[]>([])
+  const [members, setMembers] = useState<MemberUser[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [msgText, setMsgText] = useState('')
+  const [newChannelName, setNewChannelName] = useState('')
+  const [uploadingChatFile, setUploadingChatFile] = useState(false)
+  const chatFileRef = useRef<HTMLInputElement | null>(null)
+  const bottomRef = useRef<HTMLDivElement | null>(null)
+
+  // =========================================================================
+  // STATE CHO OUTLOOK MAIL & CALENDAR MEETING
+  // =========================================================================
+  const [mailFolder, setMailFolder] = useState<'inbox' | 'sent' | 'meetings'>('inbox')
+  const [emails, setEmails] = useState<OutlookEmail[]>([])
+  const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null)
+  const [mailSearch, setMailSearch] = useState('')
+  const [replyText, setReplyText] = useState('')
+
+  // Modal Soạn Email / Đặt Lịch Họp Outlook
+  const [composeOpen, setComposeOpen] = useState(false)
+  const [composeKind, setComposeKind] = useState<'mail' | 'meeting'>('mail')
+  const [mailTo, setMailTo] = useState('Phòng Kỹ thuật (KT)')
+  const [mailCc, setMailCc] = useState('Phòng Tài chính (TC)')
+  const [mailTag, setMailTag] = useState('[Đề xuất A3]')
+  const [mailSubject, setMailSubject] = useState('')
+  const [mailBody, setMailBody] = useState('')
+  const [mailFile, setMailFile] = useState<File | null>(null)
+  const [meetingGate, setMeetingGate] = useState('Cổng M01 (55p)')
+  const [meetingTime, setMeetingTime] = useState('Phút 55 · Phòng họp Line 3')
+  const [meetingRoom, setMeetingRoom] = useState('Kênh Hội Chẩn #general-factory')
+  const [sendingMail, setSendingMail] = useState(false)
+
+  // Tạo ID phòng chat DM 1-1 cố định giữa 2 cá nhân
+  function buildDmRoomId(uid1: string, uid2: string) {
+    return `dm_${[uid1, uid2].sort().join('_')}`
+  }
+
+  const currentRoomId = activeDmUser ? buildDmRoomId(myId, activeDmUser.id) : activeChannelId
+
+  // Tải danh sách nhân sự toàn nhà máy (để chọn DM riêng & gửi Outlook Mail)
   useEffect(() => {
-    if (!channelId && channels.length && window.matchMedia('(min-width: 768px)').matches) {
-      navigate(`/chat/${(channels.find((c) => c.type === 'general') ?? channels[0]).id}`, { replace: true })
+    async function loadMembers() {
+      const { data } = await supabase
+        .from('profiles')
+        .select('id, full_name, employee_code, role, departments(name)')
+        .order('full_name', { ascending: true })
+      if (data) {
+        const list = (data as unknown as MemberUser[]).filter((u) => u.id !== myId)
+        setMembers(list)
+        if (list.length > 0 && recentDmUsers.length === 0) {
+          setRecentDmUsers(list.slice(0, 3))
+        }
+      }
     }
-  }, [channelId, channels, navigate])
+    if (profile?.id) void loadMembers()
+  }, [profile?.id, myId])
 
-  const loading = ch.isLoading || dm.isLoading
-  const known = !!(channel || activeDm)
+  // Tải tin nhắn của phòng chat hiện tại + đồng bộ các Email Outlook lưu qua kênh hệ thống
+  useEffect(() => {
+    void loadRoomMessages()
+    void loadOutlookEmails()
+
+    const sub = supabase
+      .channel(`comm-channel-${currentRoomId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
+        void loadRoomMessages()
+        void loadOutlookEmails()
+      })
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(sub)
+    }
+  }, [currentRoomId])
+
+  async function loadRoomMessages() {
+    const { data } = await supabase
+      .from('messages')
+      .select('*')
+      .eq('channel_id', currentRoomId)
+      .order('created_at', { ascending: true })
+
+    if (data) {
+      const mapped: ChatMessage[] = data
+        .filter((m: Record<string, unknown>) => !String(m.content ?? '').startsWith(OUTLOOK_PREFIX))
+        .map((m: Record<string, unknown>) => ({
+          id: String(m.id),
+          channel_id: String(m.channel_id),
+          sender_id: String(m.sender_id ?? m.user_id ?? ''),
+          sender_name: String(m.sender_name ?? 'Thành viên'),
+          content: String(m.content ?? ''),
+          file_url: m.file_url ? String(m.file_url) : null,
+          file_name: m.file_name ? String(m.file_name) : null,
+          created_at: String(m.created_at ?? new Date().toISOString()),
+        }))
+      setMessages(mapped)
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 60)
+    }
+  }
+
+  async function loadOutlookEmails() {
+    const { data } = await supabase
+      .from('messages')
+      .select('*')
+      .eq('channel_id', 'outlook-mail-bus')
+      .order('created_at', { ascending: false })
+
+    if (data) {
+      const parsed: OutlookEmail[] = []
+      for (const row of data as Record<string, unknown>[]) {
+        const raw = String(row.content ?? '')
+        if (raw.startsWith(OUTLOOK_PREFIX)) {
+          try {
+            const obj = JSON.parse(raw.slice(OUTLOOK_PREFIX.length)) as OutlookEmail
+            obj.id = String(row.id)
+            parsed.push(obj)
+          } catch {}
+        }
+      }
+      setEmails(parsed)
+      if (!selectedEmailId && parsed.length > 0) {
+        setSelectedEmailId(parsed[0].id)
+      }
+    }
+  }
+
+  // Gửi tin nhắn Teams Chat (hoặc DM 1-1)
+  async function handleSendChat(e: React.FormEvent) {
+    e.preventDefault()
+    if (!msgText.trim()) return
+    const text = msgText.trim()
+    setMsgText('')
+
+    const optimistic: ChatMessage = {
+      id: `tmp-${Date.now()}`,
+      channel_id: currentRoomId,
+      sender_id: myId,
+      sender_name: myName,
+      content: text,
+      created_at: new Date().toISOString(),
+    }
+    setMessages((prev) => [...prev, optimistic])
+
+    await supabase.from('messages').insert([
+      {
+        channel_id: currentRoomId,
+        sender_id: myId,
+        sender_name: myName,
+        content: text,
+      },
+    ])
+  }
+
+  // Gửi file đính kèm trong Teams Chat / DM
+  async function handleChatFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingChatFile(true)
+    const path = `chat/${currentRoomId}/${Date.now()}_${file.name}`
+    const { error } = await supabase.storage.from('documents').upload(path, file)
+    let publicUrl = ''
+    if (!error) {
+      const { data } = await supabase.storage.from('documents').createSignedUrl(path, 60 * 60 * 24)
+      publicUrl = data?.signedUrl ?? ''
+    }
+
+    await supabase.from('messages').insert([
+      {
+        channel_id: currentRoomId,
+        sender_id: myId,
+        sender_name: myName,
+        content: `📎 Đã gửi tệp đính kèm: ${file.name}`,
+        file_url: publicUrl || null,
+        file_name: file.name,
+      },
+    ])
+    setUploadingChatFile(false)
+    e.target.value = ''
+  }
+
+  async function deleteChatMessage(id: string) {
+    setMessages((prev) => prev.filter((m) => m.id !== id))
+    if (!id.startsWith('tmp-')) {
+      await supabase.from('messages').delete().eq('id', id)
+    }
+  }
+
+  // Chuyển tiếp nhanh 1 tin nhắn Chat thành Email chính thức trong Outlook
+  function promoteChatToOutlook(m: ChatMessage) {
+    setComposeKind('mail')
+    setMailTag('[Chuyển từ Chat]')
+    setMailSubject(`Xác nhận nội dung trao đổi từ ${activeDmUser ? `DM với ${activeDmUser.full_name}` : `#${activeChannelId}`}`)
+    setMailBody(`Kính gửi các bộ phận liên quan,\n\nĐề nghị xác nhận chính thức nội dung đã trao đổi:\n"${m.content}" — (${m.sender_name})\n\nTrân trọng,\n${myName} (${myDept})`)
+    setCommMode('outlook')
+    setComposeOpen(true)
+  }
+
+  // Gửi Email hoặc Lời mời họp Outlook (có hỗ trợ đính kèm file)
+  async function handleSendOutlook(e: React.FormEvent) {
+    e.preventDefault()
+    if (!mailSubject.trim() || !mailBody.trim()) return
+    setSendingMail(true)
+
+    let uploadedUrl = ''
+    if (mailFile) {
+      const path = `outlook/${Date.now()}_${mailFile.name}`
+      const { error } = await supabase.storage.from('documents').upload(path, mailFile)
+      if (!error) {
+        const { data } = await supabase.storage.from('documents').createSignedUrl(path, 60 * 60 * 24)
+        uploadedUrl = data?.signedUrl ?? ''
+      }
+    }
+
+    const newMail: OutlookEmail = {
+      id: `mail-${Date.now()}`,
+      kind: composeKind,
+      tag: composeKind === 'meeting' ? '[Lịch họp]' : mailTag,
+      subject: mailSubject.trim(),
+      fromId: myId,
+      fromName: myName,
+      fromDept: myDept,
+      toLabel: mailTo,
+      ccLabel: mailCc,
+      body: mailBody.trim(),
+      attachmentName: mailFile?.name,
+      attachmentUrl: uploadedUrl || undefined,
+      meetingGate: composeKind === 'meeting' ? meetingGate : undefined,
+      meetingTime: composeKind === 'meeting' ? meetingTime : undefined,
+      meetingRoom: composeKind === 'meeting' ? meetingRoom : undefined,
+      meetingStatus: composeKind === 'meeting' ? 'pending' : undefined,
+      createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' · Hôm nay',
+      replies: [],
+    }
+
+    await supabase.from('messages').insert([
+      {
+        channel_id: 'outlook-mail-bus',
+        sender_id: myId,
+        sender_name: myName,
+        content: `${OUTLOOK_PREFIX}${JSON.stringify(newMail)}`,
+      },
+    ])
+
+    setEmails((prev) => [newMail, ...prev])
+    setSelectedEmailId(newMail.id)
+    setMailSubject('')
+    setMailBody('')
+    setMailFile(null)
+    setSendingMail(false)
+    setComposeOpen(false)
+  }
+
+  // Phản hồi chuỗi thư Outlook hoặc Chấp nhận/Từ chối lịch họp
+  async function updateOutlookEmail(target: OutlookEmail, updater: (e: OutlookEmail) => OutlookEmail) {
+    const updated = updater(target)
+    setEmails((prev) => prev.map((item) => (item.id === target.id ? updated : item)))
+    if (!target.id.startsWith('mail-')) {
+      await supabase
+        .from('messages')
+        .update({ content: `${OUTLOOK_PREFIX}${JSON.stringify(updated)}` })
+        .eq('id', target.id)
+    }
+  }
+
+  function handleReplyOutlook(e: React.FormEvent) {
+    e.preventDefault()
+    if (!replyText.trim() || !selectedEmail) return
+    const text = replyText.trim()
+    setReplyText('')
+    void updateOutlookEmail(selectedEmail, (mail) => ({
+      ...mail,
+      replies: [
+        ...mail.replies,
+        {
+          sender: `${myName} (${myDept})`,
+          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+          text,
+        },
+      ],
+    }))
+  }
+
+  function startDirectMessage(userId: string) {
+    const found = members.find((m) => m.id === userId)
+    if (!found) return
+    setActiveDmUser(found)
+    setRecentDmUsers((prev) => (prev.some((x) => x.id === found.id) ? prev : [found, ...prev]))
+  }
+
+  const visibleEmails = useMemo(() => {
+    return emails.filter((m) => {
+      if (mailFolder === 'sent' && m.fromId !== myId) return false
+      if (mailFolder === 'meetings' && m.kind !== 'meeting') return false
+      if (mailSearch.trim()) {
+        const q = mailSearch.toLowerCase()
+        return (
+          m.subject.toLowerCase().includes(q) ||
+          m.fromName.toLowerCase().includes(q) ||
+          m.toLabel.toLowerCase().includes(q)
+        )
+      }
+      return true
+    })
+  }, [emails, mailFolder, myId, mailSearch])
+
+  const selectedEmail = emails.find((e) => e.id === selectedEmailId) ?? visibleEmails[0] ?? null
 
   return (
-    <div className="flex h-[calc(100dvh-7rem)] min-h-96 overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <aside className={`w-full shrink-0 border-slate-200 md:w-60 md:border-r ${channelId ? 'hidden md:flex' : 'flex'} flex-col`}>
-        <ChannelList channels={channels} dms={dms} activeId={channelId} />
-      </aside>
-      <section className={`min-w-0 flex-1 flex-col ${channelId ? 'flex' : 'hidden md:flex'}`}>
-        {channelId && known ? (
-          <>
-            <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2">
-              <Link to="/chat" className="grid min-h-11 place-items-center pr-2 text-sm font-semibold text-accent md:hidden">← Kênh</Link>
-              <h1 className="font-semibold">{title}</h1>
+    <div className="mx-auto max-w-6xl space-y-4 pb-8">
+      {/* THANH CHUYỂN ĐỔI COMMUNICATION CHANNEL: TEAMS CHAT VS OUTLOOK MAIL */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-2xs">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-lg font-bold text-slate-900">Communication Channel</h1>
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+            Teams + Outlook
+          </span>
+        </div>
+
+        <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
+          <button
+            type="button"
+            onClick={() => setCommMode('teams')}
+            className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-4 text-xs font-bold transition ${
+              commMode === 'teams' ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <MessageSquare size={14} />
+            Teams Chat &amp; DM
+          </button>
+          <button
+            type="button"
+            onClick={() => setCommMode('outlook')}
+            className={`inline-flex min-h-9 items-center gap-2 rounded-lg px-4 text-xs font-bold transition ${
+              commMode === 'outlook' ? 'bg-sky-700 text-white shadow-2xs' : 'text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <Mail size={14} />
+            Outlook Mail &amp; Họp ({emails.length})
+          </button>
+        </div>
+      </div>
+
+      {/* =====================================================================
+          CHẾ ĐỘ 1: TEAMS CHAT (KÊNH CHUNG + 6 PHÒNG BAN + DỰ ÁN + DM CÁ NHÂN)
+      ===================================================================== */}
+      {commMode === 'teams' && (
+        <div className="grid min-h-[580px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:grid-cols-12">
+          {/* CỘT TRÁI: KÊNH PHÒNG BAN & DANH SÁCH DM CÁ NHÂN */}
+          <aside className="flex flex-col justify-between border-b border-slate-200 bg-slate-50/70 p-4 lg:col-span-3 lg:border-b-0 lg:border-r">
+            <div className="space-y-4">
+              {/* Kênh chung */}
+              <div>
+                <div className="mb-1.5 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Kênh chung
+                </div>
+                {channels
+                  .filter((c) => c.type === 'general')
+                  .map((ch) => {
+                    const active = !activeDmUser && activeChannelId === ch.id
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveDmUser(null)
+                          setActiveChannelId(ch.id)
+                        }}
+                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold transition ${
+                          active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-200/70'
+                        }`}
+                      >
+                        <Hash size={13} /> {ch.name}
+                      </button>
+                    )
+                  })}
+              </div>
+
+              {/* 6 Kênh Phòng ban */}
+              <div>
+                <div className="mb-1.5 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Phòng ban
+                </div>
+                <div className="space-y-0.5">
+                  {channels
+                    .filter((c) => c.type === 'department')
+                    .map((ch) => {
+                      const active = !activeDmUser && activeChannelId === ch.id
+                      return (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveDmUser(null)
+                            setActiveChannelId(ch.id)
+                          }}
+                          className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                            active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-200/70'
+                          }`}
+                        >
+                          <Hash size={13} /> {ch.name}
+                        </button>
+                      )
+                    })}
+                </div>
+              </div>
+
+              {/* Kênh Dự án */}
+              <div>
+                <div className="mb-1.5 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Dự án
+                </div>
+                {channels
+                  .filter((c) => c.type === 'project')
+                  .map((ch) => {
+                    const active = !activeDmUser && activeChannelId === ch.id
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveDmUser(null)
+                          setActiveChannelId(ch.id)
+                        }}
+                        className={`flex w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                          active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-200/70'
+                        }`}
+                      >
+                        <Hash size={13} className="mt-0.5 shrink-0" />
+                        <span className="line-clamp-2">{ch.name}</span>
+                      </button>
+                    )
+                  })}
+              </div>
+
+              {/* MỤC TIN NHẮN RIÊNG (DM CÁ NHÂN 1-1) */}
+              <div className="border-t border-slate-200 pt-3">
+                <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] font-extrabold uppercase tracking-wider text-teal-700">
+                  <span>Tin nhắn riêng (DM 1-1)</span>
+                  <User size={12} />
+                </div>
+
+                <div className="space-y-1">
+                  {recentDmUsers.map((u) => {
+                    const isDmActive = activeDmUser?.id === u.id
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => setActiveDmUser(u)}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                          isDmActive ? 'bg-teal-700 text-white' : 'text-slate-800 hover:bg-slate-200/70'
+                        }`}
+                      >
+                        <span className="truncate">{u.full_name}</span>
+                        <span
+                          className={`ml-1 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                            isDmActive ? 'bg-teal-900 text-teal-200' : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {u.departments?.name ?? 'NV'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* Dropdown chọn bất kỳ cá nhân nào để mở DM riêng */}
+                <select
+                  value={activeDmUser?.id ?? ''}
+                  onChange={(e) => {
+                    if (e.target.value) startDirectMessage(e.target.value)
+                  }}
+                  aria-label="Nhắn riêng với cá nhân"
+                  className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                >
+                  <option value="">+ Nhắn riêng với cá nhân...</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.full_name} {m.departments?.name ? `(${m.departments.name})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <Thread key={channelId} channelId={channelId} />
-          </>
-        ) : (
-          <p className="m-auto p-6 text-sm text-slate-600">
-            {channelId && !loading ? 'Không tìm thấy kênh hoặc bạn không có quyền truy cập.' : loading ? 'Đang tải…' : 'Chọn một kênh để bắt đầu.'}
-          </p>
-        )}
-      </section>
+
+            {/* Admin tạo kênh mới */}
+            {isAdmin && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!newChannelName.trim()) return
+                  const slug = newChannelName.trim().toLowerCase().replace(/\s+/g, '-')
+                  setChannels((prev) => [...prev, { id: slug, name: slug, type: 'general' }])
+                  setNewChannelName('')
+                }}
+                className="mt-4 space-y-1.5 border-t border-slate-200 pt-3"
+              >
+                <div className="text-[10px] font-bold uppercase text-slate-400">Tạo kênh chung mới (Admin)</div>
+                <div className="flex gap-1.5">
+                  <input
+                    value={newChannelName}
+                    onChange={(e) => setNewChannelName(e.target.value)}
+                    placeholder="ten-kenh-moi"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                  >
+                    Tạo
+                  </button>
+                </div>
+              </form>
+            )}
+          </aside>
+
+          {/* CỘT PHẢI: LUỒNG TIN NHẮN TEAMS / DM CÁ NHÂN */}
+          <div className="flex flex-col justify-between lg:col-span-9">
+            {/* Header phòng chat */}
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                {activeDmUser ? (
+                  <>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white">
+                      {activeDmUser.full_name.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div>
+                      <div className="text-sm font-bold text-slate-900">
+                        DM riêng: {activeDmUser.full_name}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Phòng {activeDmUser.departments?.name ?? 'Vận hành'} · Chỉ 2 người nhìn thấy
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-sm font-bold text-slate-900"># {activeChannelId}</div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCommMode('outlook')
+                  setComposeOpen(true)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
+              >
+                <Mail size={13} /> Gửi Email chính thức
+              </button>
+            </div>
+
+            {/* Danh sách tin nhắn */}
+            <div className="max-h-[430px] flex-1 space-y-3 overflow-y-auto p-5">
+              {messages.length === 0 ? (
+                <div className="py-16 text-center text-xs text-slate-400">
+                  Chưa có tin nhắn nào trong {activeDmUser ? `cuộc trò chuyện riêng với ${activeDmUser.full_name}` : `#${activeChannelId}`}.
+                </div>
+              ) : (
+                messages.map((m) => {
+                  const isMine = m.sender_id === myId
+                  return (
+                    <div key={m.id} className="group flex items-start gap-3">
+                      <div
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                          isMine ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {m.sender_name.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-900">{m.sender_name}</span>
+                          <span className="text-[11px] text-slate-400">
+                            {new Date(m.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 whitespace-pre-line text-xs leading-relaxed text-slate-800">{m.content}</p>
+                        {m.file_url && (
+                          <a
+                            href={m.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-teal-700 hover:bg-slate-100"
+                          >
+                            <FileText size={12} /> {m.file_name || 'Tải tệp đính kèm'}
+                          </a>
+                        )}
+                        <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-400">
+                          <button
+                            type="button"
+                            onClick={() => promoteChatToOutlook(m)}
+                            className="font-semibold text-sky-700 hover:underline"
+                          >
+                            ✉️ Chuyển thành Email
+                          </button>
+                          {(isMine || isAdmin) && (
+                            <button
+                              type="button"
+                              onClick={() => void deleteChatMessage(m.id)}
+                              className="hover:text-rose-600"
+                            >
+                              Xóa
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+              <div ref={bottomRef} />
+            </div>
+
+            {/* Khung nhập tin nhắn + Đính kèm File */}
+            <form onSubmit={handleSendChat} className="flex items-center gap-2 border-t border-slate-200 p-3.5">
+              <input
+                ref={chatFileRef}
+                type="file"
+                onChange={handleChatFileUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploadingChatFile}
+                onClick={() => chatFileRef.current?.click()}
+                className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                <Paperclip size={14} /> {uploadingChatFile ? 'Đang tải...' : 'File'}
+              </button>
+              <input
+                value={msgText}
+                onChange={(e) => setMsgText(e.target.value)}
+                placeholder={
+                  activeDmUser
+                    ? `Nhắn riêng cho ${activeDmUser.full_name}...`
+                    : `Nhập tin nhắn vào #${activeChannelId}...`
+                }
+                className="min-h-10 flex-1 rounded-xl border border-slate-300 px-3.5 text-xs focus:outline-2 focus:outline-slate-900"
+              />
+              <button
+                type="submit"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-orange-600 px-4 text-xs font-extrabold text-white hover:bg-orange-700"
+              >
+                Gửi <Send size={13} />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          CHẾ ĐỘ 2: OUTLOOK MAIL & CALENDAR MEETING (HOẠT ĐỘNG NHƯ OUTLOOK THẬT)
+      ===================================================================== */}
+      {commMode === 'outlook' && (
+        <div className="grid min-h-[580px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:grid-cols-12">
+          {/* Cột 1: Thanh điều hướng Outlook (Soạn thư + Inbox + Sent + Lịch họp) */}
+          <aside className="space-y-3 border-b border-slate-200 bg-slate-50/80 p-4 lg:col-span-2 lg:border-b-0 lg:border-r">
+            <button
+              type="button"
+              onClick={() => {
+                setComposeKind('mail')
+                setComposeOpen(true)
+              }}
+              className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3 text-xs font-extrabold text-white shadow-2xs hover:bg-sky-800"
+            >
+              <Plus size={14} /> Soạn Mail mới
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setComposeKind('meeting')
+                setComposeOpen(true)
+              }}
+              className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-white px-3 text-xs font-bold text-sky-800 hover:bg-sky-50"
+            >
+              <Calendar size={13} /> Đặt lịch họp
+            </button>
+
+            <nav className="space-y-1 pt-2 text-xs font-bold">
+              {[
+                { id: 'inbox', label: 'Hộp thư đến', icon: Inbox, count: emails.length },
+                { id: 'sent', label: 'Thư đã gửi', icon: Send, count: emails.filter((e) => e.fromId === myId).length },
+                { id: 'meetings', label: 'Lịch họp hội chẩn', icon: Video, count: emails.filter((e) => e.kind === 'meeting').length },
+              ].map((item) => {
+                const Icon = item.icon
+                const active = mailFolder === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setMailFolder(item.id as typeof mailFolder)}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition ${
+                      active ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Icon size={14} /> {item.label}
+                    </span>
+                    <span className="text-[11px]">{item.count}</span>
+                  </button>
+                )
+              })}
+            </nav>
+          </aside>
+
+          {/* Cột 2: Danh sách Email / Lời mời họp */}
+          <div className="flex flex-col border-b border-slate-200 lg:col-span-4 lg:border-b-0 lg:border-r">
+            <div className="border-b border-slate-200 p-3">
+              <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5">
+                <Search size={13} className="text-slate-400" />
+                <input
+                  value={mailSearch}
+                  onChange={(e) => setMailSearch(e.target.value)}
+                  placeholder="Tìm tiêu đề, phòng ban..."
+                  className="w-full bg-transparent text-xs focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="max-h-[510px] flex-1 divide-y divide-slate-100 overflow-y-auto">
+              {visibleEmails.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400">
+                  Chưa có thư nào trong mục này. Bấm <b>Soạn Mail mới</b> hoặc <b>Đặt lịch họp</b>.
+                </div>
+              ) : (
+                visibleEmails.map((mail) => {
+                  const active = selectedEmail?.id === mail.id
+                  return (
+                    <button
+                      key={mail.id}
+                      type="button"
+                      onClick={() => setSelectedEmailId(mail.id)}
+                      className={`block w-full p-3.5 text-left transition ${
+                        active ? 'bg-sky-50/90 ring-1 ring-inset ring-sky-300' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-extrabold text-slate-900">{mail.fromName}</span>
+                        <span className="shrink-0 text-[10px] text-slate-400">{mail.createdAt}</span>
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            mail.kind === 'meeting'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-sky-100 text-sky-800'
+                          }`}
+                        >
+                          {mail.tag}
+                        </span>
+                        <span className="truncate text-xs font-bold text-slate-800">{mail.subject}</span>
+                      </div>
+                      <p className="mt-1 line-clamp-1 text-[11px] text-slate-500">{mail.body}</p>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Cột 3: Khung Đọc Thư & Phản Hồi / Chấp Nhận Lịch Họp (Outlook Reading Pane) */}
+          <div className="flex flex-col justify-between p-5 lg:col-span-6">
+            {selectedEmail ? (
+              <>
+                <div className="space-y-4 overflow-y-auto">
+                  <div className="space-y-2 border-b border-slate-100 pb-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-800">
+                        {selectedEmail.tag}
+                      </span>
+                      <h2 className="text-base font-bold text-slate-900">{selectedEmail.subject}</h2>
+                    </div>
+
+                    <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
+                      <div>
+                        <b className="text-slate-800">Từ:</b> {selectedEmail.fromName} ({selectedEmail.fromDept})
+                      </div>
+                      <div>
+                        <b className="text-slate-800">Tới (To):</b> {selectedEmail.toLabel}
+                      </div>
+                      {selectedEmail.ccLabel && (
+                        <div>
+                          <b className="text-slate-800">Đồng kính gửi (Cc):</b> {selectedEmail.ccLabel}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Thẻ Lịch họp Outlook nếu thư này là Meeting Invite */}
+                    {selectedEmail.kind === 'meeting' && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/80 p-3.5 text-xs">
+                        <div className="space-y-1">
+                          <div className="font-extrabold text-amber-950">
+                            📅 Lịch họp: {selectedEmail.meetingGate} · {selectedEmail.meetingTime}
+                          </div>
+                          <div className="text-amber-800">Địa điểm / Kênh: {selectedEmail.meetingRoom}</div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void updateOutlookEmail(selectedEmail, (e) => ({ ...e, meetingStatus: 'accepted' }))
+                            }
+                            className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${
+                              selectedEmail.meetingStatus === 'accepted'
+                                ? 'bg-emerald-600 text-white'
+                                : 'border border-emerald-600 bg-white text-emerald-700'
+                            }`}
+                          >
+                            ✓ Chấp nhận
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void updateOutlookEmail(selectedEmail, (e) => ({ ...e, meetingStatus: 'declined' }))
+                            }
+                            className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${
+                              selectedEmail.meetingStatus === 'declined'
+                                ? 'bg-rose-600 text-white'
+                                : 'border border-rose-300 bg-white text-rose-700'
+                            }`}
+                          >
+                            ✕ Từ chối
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Nội dung thư chính */}
+                  <div className="whitespace-pre-line text-xs leading-relaxed text-slate-800">
+                    {selectedEmail.body}
+                  </div>
+
+                  {/* Tệp đính kèm trong Email */}
+                  {selectedEmail.attachmentName && (
+                    <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
+                      <Paperclip size={13} className="text-sky-700" />
+                      <span>{selectedEmail.attachmentName}</span>
+                      {selectedEmail.attachmentUrl && (
+                        <a
+                          href={selectedEmail.attachmentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ml-2 text-sky-700 hover:underline"
+                        >
+                          Tải tệp →
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Chuỗi phản hồi (Email Thread) */}
+                  {selectedEmail.replies.length > 0 && (
+                    <div className="space-y-2 border-t border-slate-100 pt-3">
+                      <div className="text-[11px] font-extrabold uppercase text-slate-400">
+                        Phản hồi trong luồng ({selectedEmail.replies.length})
+                      </div>
+                      {selectedEmail.replies.map((r, i) => (
+                        <div key={i} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                          <div className="flex justify-between font-bold text-slate-900">
+                            <span>{r.sender}</span>
+                            <span className="text-[10px] font-normal text-slate-400">{r.time}</span>
+                          </div>
+                          <p className="mt-1 whitespace-pre-line text-slate-700">{r.text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Khung Reply nhanh cuối thư */}
+                <form onSubmit={handleReplyOutlook} className="mt-4 flex gap-2 border-t border-slate-200 pt-3">
+                  <input
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder="Nhập phản hồi chính thức vào luồng thư này..."
+                    className="min-h-10 flex-1 rounded-xl border border-slate-300 px-3 text-xs focus:outline-2 focus:outline-sky-700"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-sky-700 px-4 text-xs font-extrabold text-white hover:bg-sky-800"
+                  >
+                    <Reply size={13} /> Phản hồi
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                Chọn một thư bên trái để đọc nội dung hoặc bấm <b>Soạn Mail mới</b>.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL SOẠN EMAIL / ĐẶT LỊCH HỌP OUTLOOK */}
+      {composeOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <form
+            onSubmit={handleSendOutlook}
+            className="w-full max-w-xl space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setComposeKind('mail')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${
+                    composeKind === 'mail' ? 'bg-sky-700 text-white' : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  ✉️ Thư điện tử (Email)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setComposeKind('meeting')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${
+                    composeKind === 'meeting' ? 'bg-amber-500 text-slate-950' : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  📅 Thư mời họp (Meeting)
+                </button>
+              </div>
+              <button type="button" onClick={() => setComposeOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 text-xs">
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Gửi tới (To)</label>
+                <select
+                  value={mailTo}
+                  onChange={(e) => setMailTo(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 font-semibold"
+                >
+                  <option>Toàn nhà máy (6 Phòng ban)</option>
+                  <option>Phòng Sản xuất (SX)</option>
+                  <option>Phòng Kỹ thuật (KT)</option>
+                  <option>Phòng Chất lượng (QC)</option>
+                  <option>Phòng An toàn (EHS)</option>
+                  <option>Phòng Nhân sự (HR)</option>
+                  <option>Phòng Tài chính (TC)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Đồng kính gửi (Cc)</label>
+                <input
+                  value={mailCc}
+                  onChange={(e) => setMailCc(e.target.value)}
+                  placeholder="VD: Phòng Tài chính, Admin..."
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2"
+                />
+              </div>
+            </div>
+
+            {composeKind === 'meeting' && (
+              <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 sm:grid-cols-3 text-xs">
+                <div>
+                  <label className="mb-1 block font-bold text-amber-950">Mốc cổng</label>
+                  <select
+                    value={meetingGate}
+                    onChange={(e) => setMeetingGate(e.target.value)}
+                    className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5 font-semibold"
+                  >
+                    <option>Cổng M01 (55p)</option>
+                    <option>Cổng M02 (110p)</option>
+                    <option>Cổng M03 (137p)</option>
+                    <option>Hội chẩn nhanh 5p</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-amber-950">Thời gian</label>
+                  <input
+                    value={meetingTime}
+                    onChange={(e) => setMeetingTime(e.target.value)}
+                    className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-bold text-amber-950">Kênh / Phòng họp</label>
+                  <input
+                    value={meetingRoom}
+                    onChange={(e) => setMeetingRoom(e.target.value)}
+                    className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-12 text-xs">
+              {composeKind === 'mail' && (
+                <div className="sm:col-span-4">
+                  <label className="mb-1 block font-bold text-slate-700">Phân loại</label>
+                  <select
+                    value={mailTag}
+                    onChange={(e) => setMailTag(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-2 font-bold text-sky-800"
+                  >
+                    <option>[Yêu cầu dữ liệu]</option>
+                    <option>[Đề xuất A3]</option>
+                    <option>[Thẩm định ngân sách]</option>
+                    <option>[Phê duyệt EHS-QC]</option>
+                  </select>
+                </div>
+              )}
+              <div className={composeKind === 'mail' ? 'sm:col-span-8' : 'sm:col-span-12'}>
+                <label className="mb-1 block font-bold text-slate-700">Tiêu đề thư *</label>
+                <input
+                  required
+                  value={mailSubject}
+                  onChange={(e) => setMailSubject(e.target.value)}
+                  placeholder="VD: Đề xuất hiệu chuẩn cảm biến ST-03 & dự toán chi phí..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-semibold"
+                />
+              </div>
+            </div>
+
+            <div className="text-xs">
+              <label className="mb-1 block font-bold text-slate-700">Nội dung chi tiết *</label>
+              <textarea
+                required
+                rows={5}
+                value={mailBody}
+                onChange={(e) => setMailBody(e.target.value)}
+                placeholder="Trình bày rõ bằng chứng số liệu, đề xuất hành động và yêu cầu phản hồi..."
+                className="w-full rounded-lg border border-slate-300 p-3 leading-relaxed"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                <Paperclip size={13} />
+                <span>{mailFile ? mailFile.name : 'Đính kèm file (.xlsx, .pdf, ảnh)'}</span>
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => setMailFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={sendingMail}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-sky-700 px-5 text-xs font-extrabold text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                <Send size={13} /> {sendingMail ? 'Đang gửi...' : composeKind === 'meeting' ? 'Gửi lời mời họp' : 'Gửi Email'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }
