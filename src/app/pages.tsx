@@ -18,6 +18,10 @@ import {
   Target,
   Trash2,
   Workflow,
+  Search,
+  ChevronRight,
+  Database,
+  FileSpreadsheet,
 } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthProvider'
 
@@ -924,6 +928,10 @@ export function Home() {
           </div>
         </div>
       </section>
+      {/* ==================================================================== */}
+      {/* CÂY TRA CỨU CẤU TRÚC DỮ LIỆU 6 PHÒNG BAN & TỔNG QUAN (DƯỚI CÙNG)     */}
+      {/* ==================================================================== */}
+      <DataStructureExplorer />
     </div>
   )
 }
@@ -964,5 +972,407 @@ export function NotFoundPage() {
         </Link>
       </div>
     </div>
+  )
+}
+const DATA_TREE_NODES = [
+  {
+    id: 'overview',
+    code: '00 · TÀI LIỆU TỔNG QUAN DỰ ÁN',
+    sheetId: '00_TongQuan_DuAn',
+    badgeBg: 'bg-amber-400 text-slate-950',
+    tables: [
+      {
+        id: 't1a',
+        name: 'Bảng 1A: Bối cảnh mở rộng Line 3 & 3 Mốc cổng',
+        columns: ['Mốc cổng', 'Thời điểm', 'Mục tiêu đầu ra bắt buộc', 'Tiêu chí nghiệm thu', 'Phòng chủ trì'],
+        sampleRow: ['Cổng M01', 'Phút 55', 'Chốt Root Cause OEE & Khoanh vùng ST-03/ST-02', 'Đối khớp số liệu 6 phòng', 'Toàn bộ 6 phòng'],
+        summary: 'Mở rộng công suất Line 3 từ 10.000 lên 40.000 SP/tháng; kiểm soát qua 3 cổng M01 (55p), M02 (110p), M03 (137p).',
+      },
+      {
+        id: 't1b',
+        name: 'Bảng 1B: Thông số chuẩn vận hành & Trần ngân sách',
+        columns: ['Tham số gốc', 'Giá trị chuẩn', 'Đơn vị', 'Ràng buộc hệ thống', 'Nguồn đối chiếu'],
+        sampleRow: ['Thời gian kế hoạch 26 ca', '12.480', 'Phút', '480p/ca × 26 ca (5 tuần W1–W5)', 'SX_HieuSuat'],
+        summary: '26 ca = 12.480p kế hoạch; nhịp chuẩn 50 SP/30p; định biên 32 CN/ca; trần Pool ngân sách 1.710 triệu đồng.',
+      },
+    ],
+    crossLinks: 'SX & KT (Cấp mốc chuẩn 12.480p & 50 SP/30p) · TC & HR (Khóa trần Pool 1.710tr & định biên 32 CN/ca)',
+  },
+  {
+    id: 'sx',
+    code: '01 · SẢN XUẤT (SX)',
+    sheetId: 'SX_HieuSuat',
+    badgeBg: 'bg-blue-100 text-blue-900',
+    tables: [
+      {
+        id: 't2a',
+        name: 'Bảng 2A: Phân bổ tổn thất thời gian 4 trạm (ST-01..04)',
+        columns: ['Trạm', 'Công đoạn', 'Nhịp chuẩn', 'Nhịp thực tế', 'Dừng >=5p [A]', 'Chạy chậm <5p [P]', 'Tổng tổn thất', 'Tỷ trọng %'],
+        sampleRow: ['ST-03', 'Kiểm tra & Siết lực', '50 SP/30p', '36–46 SP/30p', '1.580p', '765p', '2.345p', '36,3%'],
+        summary: 'ST-03 mất 2.345p (36,3%), ST-02 mất 1.566p (24,3%). Tổng dừng >=5p là 4.060p, chạy chậm là 2.396p.',
+      },
+      {
+        id: 't2b',
+        name: 'Bảng 2B: Đối soát dừng máy & mô hình OEE Line 3',
+        columns: ['Chỉ số OEE', 'Công thức tính', 'Giá trị hiện tại', 'Mục tiêu +30%', 'Khoảng cách', 'Trạm kéo giảm chính'],
+        sampleRow: ['Availability [A]', '(12.480 - 4.060) / 12.480', '67,47%', '85,00%', '-17,53%', 'ST-03 (1.580p) & ST-02 (940p)'],
+        summary: 'OEE thực tế Line 3 bị kéo tụt bởi 4.060p dừng lớn [A] và 2.396p suy giảm tốc độ [P].',
+      },
+    ],
+    crossLinks: 'Kỹ thuật (Hỏi nguyên nhân cảm biến ST-03 trôi chuẩn) · QC (Đối soát Rework & đổi mã C2)',
+  },
+  {
+    id: 'kt',
+    code: '02 · KỸ THUẬT / R&D (KT)',
+    sheetId: 'KT_ThietBi',
+    badgeBg: 'bg-indigo-100 text-indigo-900',
+    tables: [
+      {
+        id: 't3a',
+        name: 'Bảng 3A: Phân tích nguyên nhân gốc sự cố 26 ca',
+        columns: ['Trạm', 'Cụm thiết bị', 'Mã sự cố', 'Số lần (26 ca)', 'Tổng phút dừng', 'MTTR TB', 'Ghi chú kỹ thuật'],
+        sampleRow: ['ST-03', 'Cảm biến lực & Tầm nhìn', 'T1 - Trôi chuẩn', '18 lần', '1.010p', '56,1p/lần', 'Tăng vọt từ W3, gây báo lỗi giả'],
+        summary: 'Cảm biến ST-03 trôi chuẩn T1 lặp lại 18 lần = 1.010p (MTTR 56,1p), chiếm tỷ trọng dừng kỹ thuật lớn nhất.',
+      },
+      {
+        id: 't3b',
+        name: 'Bảng 3B: Nhật ký hiệu chuẩn & vật tư thay thế',
+        columns: ['Mã thiết bị', 'Hạng mục kiểm tra', 'Hạn hiệu chuẩn', 'Tình trạng thực tế', 'Mốc phát hiện', 'Đề xuất xử lý'],
+        sampleRow: ['SNS-ST03-T1', 'Hiệu chuẩn đầu đo lực', '07/08/2026', 'Quá hạn hiệu chuẩn', 'Tuần W3 / D22', 'Thay cảm biến + khóa Interlock'],
+        summary: 'Cảm biến ST-03 quá hạn hiệu chuẩn từ 07/08; gãy chốt cửa bảo vệ ngày D22 tạo khe hở 35mm.',
+      },
+    ],
+    crossLinks: 'Tài chính (Gửi dự toán thay cảm biến & chốt cửa Interlock) · EHS (Khắc phục khe hở 35mm & khe kẹp 25mm)',
+  },
+  {
+    id: 'qc',
+    code: '03 · CHẤT LƯỢNG (QC)',
+    sheetId: 'QC_ChatLuong',
+    badgeBg: 'bg-purple-100 text-purple-900',
+    tables: [
+      {
+        id: 't5a',
+        name: 'Bảng 5A: Thống kê Rework 470 SP, Scrap 56 SP & chờ mẫu',
+        columns: ['Trạm', 'Công đoạn', 'Rework (SP)', 'Tỷ trọng RW', 'Scrap (SP)', 'Tỷ trọng SC', 'Dừng Q1/C2 (p)', 'Dạng lỗi chính'],
+        sampleRow: ['ST-03', 'Kiểm tra & Siết lực', '230 SP', '48,9%', '25 SP', '44,6%', '310p', 'Sai mô-men siết & báo lỗi giả'],
+        summary: 'ST-03 chiếm 48,9% Rework (230/470 SP) & 44,6% Scrap (25/56 SP). ST-02 mất 250p do lệch gioăng mã C2.',
+      },
+      {
+        id: 't5b',
+        name: 'Bảng 5B: Đối soát lô vật tư LOT-B & lệch gioăng mã C2',
+        columns: ['Mốc thời gian', 'Mã lô / Mã hàng', 'Trạm ảnh hưởng', 'Biến động lỗi', 'Giả thuyết đối chiếu', 'Phòng cần xác minh'],
+        sampleRow: ['Từ Tuần W3', 'Lô vật tư LOT-B', 'ST-03 & ST-02', 'Rework tăng gấp 2,6 lần', 'Trùng mốc cảm biến T1 quá hạn', 'Kỹ thuật (KT) & EHS'],
+        summary: 'Lỗi tăng vọt từ Tuần W3 trùng thời điểm nhập LOT-B và cảm biến ST-03 trôi chuẩn; mã C2 lệch gioăng ở ST-02.',
+      },
+    ],
+    crossLinks: 'Kỹ thuật (Tách bạch lỗi do cảm biến T1 hay lô LOT-B) · Tài chính (Chuyển số liệu 470 SP Rework & 56 SP Scrap)',
+  },
+  {
+    id: 'ehs',
+    code: '04 · AN TOÀN (EHS)',
+    sheetId: 'EHS_AnToan',
+    badgeBg: 'bg-emerald-100 text-emerald-900',
+    tables: [
+      {
+        id: 't7a',
+        name: 'Bảng 7A: Hồ sơ 6 vụ Near-Miss (NM-L3-01..06) & đo đạc',
+        columns: ['Mã sự cố', 'Ngày/Ca', 'Trạm', 'Phân loại mối nguy', 'Thông số đo đạc', 'Tác động OEE', 'Hành động tức thời'],
+        sampleRow: ['NM-L3-02', 'D10 / Ca 1', 'ST-02', 'Găng tay PPE không vừa', 'Găng size M thừa 12–18mm', 'Giảm tốc độ [P] 14%', 'Vướng đầu găng khi đặt gioăng C2'],
+        summary: '6 vụ Near-Miss: găng tay M thừa 12–18mm ở ST-02; thò tay khe kẹp 25mm chưa ngắt khí nén (dừng 50p).',
+      },
+      {
+        id: 't7b',
+        name: 'Bảng 7B: Điều kiện nghiệm thu an toàn & quyền phủ quyết',
+        columns: ['Mã điều kiện', 'Hạng mục bắt buộc', 'Tiêu chuẩn kỹ thuật', 'Trạm áp dụng', 'Trạng thái', 'Quyền hạn EHS'],
+        sampleRow: ['EHS-GATE-01', 'Khóa liên động & che khe kẹp', 'Khe hở <= 6mm, ngắt khí tự động', 'ST-02 & ST-03', 'Bắt buộc trước chạy +30%', 'Phủ quyết vận hành nếu vi phạm'],
+        summary: 'EHS giữ quyền phủ quyết nghiệm thu Line 3 nếu chưa xử lý khe kẹp 25mm, chốt cửa 35mm và PPE đúng cỡ.',
+      },
+    ],
+    crossLinks: 'Nhân sự (Cấp phát găng tay ôm sát size S/XS & đào tạo LOTO) · Kỹ thuật (Nghiệm thu Interlock & van xả khí)',
+  },
+  {
+    id: 'hr',
+    code: '05 · NHÂN SỰ (HR)',
+    sheetId: 'HR_NhanSu',
+    badgeBg: 'bg-amber-100 text-amber-900',
+    tables: [
+      {
+        id: 't4a',
+        name: 'Bảng 4A: Định biên 32 CN/ca & năng lực đứng máy độc lập',
+        columns: ['Phạm vi / Ca', 'Trạm phụ trách', 'Định biên chuẩn', 'CN độc lập thực tế', 'Chênh lệch thiếu', 'Tổn thất H1 phát sinh'],
+        sampleRow: ['Ca 1 (Line 3)', 'Trạm ST-04 & dự phòng', '30 CN trực tiếp', '16–19 CN độc lập', 'Thiếu 11–14 CN đa trạm', 'Dừng H1 tại ST-04 mất 280p'],
+        summary: 'Định biên 32 CN/ca (30 trực tiếp), nhưng Ca 1 chỉ có 16–19 CN đứng máy độc lập -> dừng H1 tại ST-04 mất 280p.',
+      },
+      {
+        id: 't4b',
+        name: 'Bảng 4B: Dự báo thiếu hụt nhân sự & đào tạo đến Ngày 56',
+        columns: ['Mốc thời gian', 'Kịch bản sản lượng', 'Nhu cầu nhân sự', 'Nguồn cung hiện có', 'Rủi ro thiếu hụt', 'Giải pháp & Chi phí'],
+        sampleRow: ['Mốc Ngày 56', 'Mở rộng +30% (Ca 1 + Ca 2)', '64 CN (2 ca × 32 CN)', '48 CN đạt chuẩn', 'Thiếu 16 CN đứng trạm ST-03/04', 'Đào tạo chéo 3 tuần + tuyển bổ sung'],
+        summary: 'Nếu không khởi động đào tạo chéo ngay từ W1, đến Ngày 56 sẽ thiếu hụt nghiêm trọng nhân sự đứng máy độc lập.',
+      },
+    ],
+    crossLinks: 'Sản xuất & QC (Khảo sát nhu cầu đứng máy Ca 2) · Tài chính (Gửi dự toán tuyển dụng & đào tạo đa trạm)',
+  },
+  {
+    id: 'tc',
+    code: '06 · TÀI CHÍNH (TC)',
+    sheetId: 'TC_ChiPhi',
+    badgeBg: 'bg-rose-100 text-rose-900',
+    tables: [
+      {
+        id: 't6a',
+        name: 'Bảng 6A: Chi phí tổn thất thực tế 26 ca (W1 → W5)',
+        columns: ['Nhóm tổn thất', 'Hạng mục chi tiết', 'Đơn giá chuẩn', 'Khối lượng 26 ca', 'Giá trị (Triệu đ)', 'Xu hướng biến động'],
+        sampleRow: ['Chi phí Rework', 'Sửa hàng lỗi toàn Line 3', '0,12 tr/SP', '470 SP (ST-03: 230 SP)', '56,40 triệu', 'Tăng từ 6,0tr (W1) lên 16,08tr (W5)'],
+        summary: 'Riêng Rework tốn 56,4tr (0,12tr/SP), tăng vọt từ 6,0tr ở W1 lên 16,08tr ở W5; cộng thêm chi phí Scrap & dừng máy.',
+      },
+      {
+        id: 't6b',
+        name: 'Bảng 6B: Cơ cấu phân bổ & trần Pool ngân sách 1.710 triệu',
+        columns: ['Gói ngân sách', 'Hạng mục được phép chi', 'Trần phân bổ', 'Đã cam kết', 'Khả dụng còn lại', 'Điều kiện giải ngân'],
+        sampleRow: ['Tổng Pool Line 3', 'CAPEX thiết bị + EHS + Đào tạo HR', '1.710,0 triệu', '0,0 triệu (Chờ duyệt)', '1.710,0 triệu', 'Không vượt trần & đạt OEE +30%'],
+        summary: 'Kiểm soát tổng mức đầu tư cải tiến của KT, EHS, HR nằm gọn trong trần Pool 1.710 triệu đồng.',
+      },
+    ],
+    crossLinks: 'KT · EHS · HR (Thẩm định báo giá giải pháp) · Tổng Quan (Khóa cân đối không vượt trần 1.710 triệu)',
+  },
+]
+
+function DataStructureExplorer() {
+  const [searchTerm, setSearchTerm] = useState('')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({
+    overview: true,
+    sx: true,
+    kt: false,
+    qc: false,
+    ehs: false,
+    hr: false,
+    tc: false,
+  })
+  const [selectedRef, setSelectedRef] = useState({
+    node: DATA_TREE_NODES[1],
+    table: DATA_TREE_NODES[1].tables[0],
+  })
+
+  const filteredTree = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase()
+    return DATA_TREE_NODES.map((node) => {
+      const matchedTables = node.tables.filter((tbl) => {
+        if (!q) return true
+        return (
+          node.code.toLowerCase().includes(q) ||
+          node.sheetId.toLowerCase().includes(q) ||
+          tbl.name.toLowerCase().includes(q) ||
+          tbl.summary.toLowerCase().includes(q) ||
+          tbl.columns.some((c) => c.toLowerCase().includes(q)) ||
+          tbl.sampleRow.some((v) => String(v).toLowerCase().includes(q))
+        )
+      })
+      return { ...node, matchedTables }
+    }).filter((n) => n.matchedTables.length > 0)
+  }, [searchTerm])
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+      <div className="border-b border-slate-200 bg-slate-900 px-5 py-4 text-white">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Database size={18} className="text-amber-400" />
+            <div>
+              <h2 className="text-base font-extrabold tracking-tight">
+                Tra Cứu Cấu Trúc Dữ Liệu 6 Phòng Ban &amp; Tổng Quan
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                Gõ tên chỉ số, trạm, sự cố hoặc cột dữ liệu để biết chính xác nằm ở bảng nào của phòng nào
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                const next: Record<string, boolean> = {}
+                DATA_TREE_NODES.forEach((n) => (next[n.id] = true))
+                setExpanded(next)
+              }}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+            >
+              Mở hết
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpanded({})}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+            >
+              Thu gọn
+            </button>
+          </div>
+        </div>
+
+        <div className="relative mt-3">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm dữ liệu... (VD: cảm biến, LOT-B, găng tay, 1.710, Ngày 56, Rework, MTTR...)"
+            className="w-full rounded-xl border border-slate-700 bg-slate-800/90 py-2.5 pl-9 pr-16 text-xs font-medium text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded bg-slate-700 px-2 py-0.5 text-[10px] font-bold text-slate-200 hover:bg-slate-600"
+            >
+              Xóa
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12">
+        <div className="max-h-[440px] overflow-y-auto border-b border-slate-200 bg-slate-50/70 p-3 lg:col-span-5 lg:border-b-0 lg:border-r">
+          {filteredTree.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+              Không tìm thấy bảng nào khớp từ khóa <strong>“{searchTerm}”</strong>.
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {filteredTree.map((node) => {
+                const isOpen = searchTerm.trim() !== '' || Boolean(expanded[node.id])
+                return (
+                  <div key={node.id}>
+                    <button
+                      type="button"
+                      onClick={() => setExpanded((prev) => ({ ...prev, [node.id]: !prev[node.id] }))}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-extrabold text-slate-800 hover:bg-slate-200/60"
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        <ChevronRight
+                          size={14}
+                          className={`shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`}
+                        />
+                        <span className="truncate">{node.code}</span>
+                      </span>
+                      <span className="ml-2 shrink-0 rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                        {node.matchedTables.length}
+                      </span>
+                    </button>
+
+                    {isOpen && (
+                      <div className="ml-4 mt-0.5 space-y-0.5 border-l border-slate-300 pl-2.5">
+                        {node.matchedTables.map((tbl) => {
+                          const isSelected = selectedRef.table.id === tbl.id
+                          return (
+                            <button
+                              key={tbl.id}
+                              type="button"
+                              onClick={() => setSelectedRef({ node, table: tbl })}
+                              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                                isSelected
+                                  ? 'bg-slate-900 font-bold text-white shadow-2xs'
+                                  : 'font-medium text-slate-700 hover:bg-white hover:text-slate-900'
+                              }`}
+                            >
+                              <Table2
+                                size={13}
+                                className={`shrink-0 ${isSelected ? 'text-amber-400' : 'text-slate-400'}`}
+                              />
+                              <span className="truncate">{tbl.name}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col justify-between p-5 lg:col-span-7">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
+                  <span className={`rounded px-2 py-0.5 text-[10px] font-black ${selectedRef.node.badgeBg}`}>
+                    {selectedRef.node.code}
+                  </span>
+                  <span>/</span>
+                  <span className="font-mono text-slate-700">{selectedRef.node.sheetId}</span>
+                </div>
+                <h3 className="mt-1.5 text-base font-extrabold text-slate-900">{selectedRef.table.name}</h3>
+              </div>
+
+              <Link
+                to="/board"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-800"
+              >
+                <FileSpreadsheet size={14} /> Mở Bảng Tính ({selectedRef.node.sheetId})
+              </Link>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-700">
+              <span className="font-extrabold text-slate-900">Nội dung dữ liệu: </span>
+              {selectedRef.table.summary}
+            </div>
+
+            <div>
+              <div className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Các trường thông tin (Cột) có trong bảng ({selectedRef.table.columns.length} cột)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {selectedRef.table.columns.map((col, idx) => (
+                  <span
+                    key={col}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs"
+                  >
+                    <span className="font-mono text-[10px] font-bold text-slate-400">
+                      {String.fromCharCode(65 + idx)}
+                    </span>
+                    <span>{col}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Ví dụ 1 dòng số liệu thực tế
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-left text-[11px]">
+                  <thead className="bg-slate-100 text-slate-600">
+                    <tr>
+                      {selectedRef.table.columns.map((c) => (
+                        <th key={c} className="whitespace-nowrap px-3 py-2 font-bold">
+                          {c}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white">
+                    <tr>
+                      {selectedRef.table.sampleRow.map((val, i) => (
+                        <td key={i} className="whitespace-nowrap border-t border-slate-100 px-3 py-2 font-semibold text-slate-900">
+                          {val}
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-sky-950">
+            <span className="font-extrabold">🔗 Cần đối chiếu chéo với: </span>
+            {selectedRef.node.crossLinks}
+          </div>
+        </div>
+      </div>
+    </section>
   )
 }
