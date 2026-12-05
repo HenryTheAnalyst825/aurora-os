@@ -84,7 +84,9 @@ const INITIAL_DEPT_BRIEFS: Record<DeptKey, DeptBrief> = {
       'Đường găng triển khai chỉ có 01 nhóm kỹ thuật viên lắp đặt — bắt buộc sắp xếp thứ tự ưu tiên theo trạm điểm nghẽn và có xác nhận an toàn của EHS.',
     ],
     defaultTargetGrid: [
-      ['Hạng mục mục tiêu (KT)', 'Chỉ số nền (26 ca)', 'Mục tiêu Ngày 75', 'Mục tiêu Ngày 90', 'Ghi chú / Yêu cầu đầu ra'],
+      ['Mốc Phiên / Chỉ số (KT)', 'Chỉ số nền (26 ca)', 'Mục tiêu Ngày 75', 'Mục tiêu Ngày 90', 'Điều kiện khóa & Đầu ra bắt buộc'],
+      ['Phiên 01 (20p) · Bảng Liên Đới', '2.650p dừng KT (72 lần)', 'Khớp 100% số liệu', 'Không tính trùng', 'Xác nhận dừng T1..O1 với SX & QC qua Okway-OS'],
+      ['Phiên 02 (40p) · Root Cause & RAISE', 'ST-03 trôi chuẩn / ST-02 lệch', 'Chốt 5 Why từng trạm', 'Cảnh báo RAISE', 'Tách bạch lỗi cảm biến ST-03 vs vật tư LOT-B'],
       ['Tính sẵn sàng thiết bị (A%)', '67,5%', '≥ 82,0%', '≥ 88,0%', 'Cắt giảm dừng kỹ thuật tại ST-03 & ST-02'],
       ['Thời gian đổi mã ST-02 (C1)', '59,0 phút/lần', '≤ 25 phút/lần', '≤ 15 phút/lần', 'Cải tiến đồ gá 16 bu-lông & căn bàn trượt 0,25mm'],
       ['Dừng cảm biến ST-03 (T1)', '1.010 phút (18 lần)', '≤ 150 phút', '0 phút trôi chuẩn', 'Hiệu chuẩn định kỳ & khóa liên động cửa truyền động'],
@@ -124,10 +126,12 @@ const INITIAL_DEPT_BRIEFS: Record<DeptKey, DeptBrief> = {
       'Định mức chuẩn 800 SP/ca 8h (100% OEE). Mọi phương án tăng ca phải được HR xác nhận đủ quân số và TC duyệt ngân sách.',
     ],
     defaultTargetGrid: [
-      ['Hạng mục mục tiêu (SX)', 'Chỉ số nền (26 ca)', 'Mục tiêu Ngày 75', 'Mục tiêu Ngày 90', 'Ghi chú / Yêu cầu đầu ra'],
-      ['Hiệu suất tốc độ (P%)', '71,5%', '≥ 82,5%', '≥ 88,0%', 'Xóa bấm nút tay ST-03 & chuẩn hóa nhịp 4 trạm'],
+      ['Mốc Phiên / Chỉ số (SX)', 'Chỉ số nền (26 ca)', 'Mục tiêu Ngày 75', 'Mục tiêu Ngày 90', 'Điều kiện khóa & Đầu ra bắt buộc'],
+      ['Phiên 01 (20p) · Bảng Liên Đới', '6.456p mất (4.060p + 2.396p)', 'Khớp 5 nguồn dừng', 'Chốt nút thắt ST-03', 'Đối soát dừng KT, QC, HR, EHS qua Okway-OS'],
+      ['Phiên 02 (40p) · Fishbone & RAISE', 'Nhịp 36–46 vs 50 SP/30p', 'Chốt 5 Why tốc độ [P]', 'Cảnh báo RAISE', 'Xác định nguyên nhân bấm nút tay ST-03 & thao tác ST-02'],
+      ['Hiệu suất tốc độ (P%)', '71,5%', '≥ 82,5%', '≥ 88,0%', 'Chuẩn hóa thao tác & xóa khựng nhịp 4 trạm'],
       ['OEE Tổng hợp Line 3', '48,0%', '≥ 67,0%', '≥ 77,1%', 'Tổng tổn thất 6.456p giảm xuống ≤ 2.850p (N90)'],
-      ['Sản lượng xuất xưởng tháng', '10.040 SP (1 ca)', 'Đạt nhịp cổng N75', '≥ 40.000 SP/tháng', 'Phối hợp HR & TC tính đủ số ca bổ sung tháng 3'],
+      ['Sản lượng xuất xưởng tháng', '10.040 SP (1 ca)', 'Đạt nhịp cổng N75', '≥ 40.000 SP/tháng', '52 ca chuẩn + ca bổ sung đủ quân số HR & ngân sách TC'],
     ],
   },
   qc: {
@@ -164,10 +168,12 @@ const INITIAL_DEPT_BRIEFS: Record<DeptKey, DeptBrief> = {
       'Không nới lỏng tiêu chuẩn nghiệm thu để chạy theo sản lượng.',
     ],
     defaultTargetGrid: [
-      ['Hạng mục mục tiêu (QC)', 'Chỉ số nền (26 ca)', 'Mục tiêu Ngày 75', 'Mục tiêu Ngày 90', 'Ghi chú / Yêu cầu đầu ra'],
-      ['Lỗi lọt tới khách hàng (PPM)', '1.100 ppm', '≤ 650 ppm', '≤ 500 ppm', 'Điều kiện bắt buộc để thông qua cổng chất lượng'],
-      ['Hàng làm lại (Rework)', '470 SP (4,68%)', '≤ 250 SP', '≤ 150 SP', 'Tập trung xử lý lỗi ST-03 (48,9%) & ST-02 (24,5%)'],
+      ['Mốc Phiên / Chỉ số (QC)', 'Chỉ số nền (26 ca)', 'Mục tiêu Ngày 75', 'Mục tiêu Ngày 90', 'Điều kiện khóa & Đầu ra bắt buộc'],
+      ['Phiên 01–02 · Truy vết & RAISE', '470 RW / 56 SC / LOT-B', 'Tách lỗi W3 & LOT-B', 'Cảnh báo RAISE', 'Đối soát 610p dừng Q1/C2 với KT & SX qua Okway-OS'],
+      ['Lỗi lọt tới khách hàng (PPM)', '1.100 ppm', '≤ 500 ppm', '≤ 500 ppm', 'Điều kiện VETO bắt buộc trước khi mở Ca 2'],
+      ['Tỷ lệ chất lượng (Q%)', '99,44%', '≥ 99,0%', '≥ 99,5%', 'Duy trì ổn định khi tăng nhịp 40.000 SP/tháng'],
       ['Dừng chờ mẫu đầu (Q1 + C2)', '610 phút', '≤ 300 phút', '≤ 180 phút', 'Chuẩn hóa dưỡng kiểm nhanh tại ST-03 & ST-02'],
+      ['Quyền VETO Chất lượng', 'Đang giám sát', 'Phiếu VETO Phiên 03', 'Xác nhận đạt chuẩn', 'Khóa nếu PPM > 500, Q < 99,5%, thiếu QC hoặc treo LOT-B'],
     ],
   },
   hr: {
@@ -204,10 +210,12 @@ const INITIAL_DEPT_BRIEFS: Record<DeptKey, DeptBrief> = {
       'Gói ngân sách cố định Nhân sự & Đào tạo: 200 triệu đồng (gồm 60 triệu hỗ trợ di chuyển/ca tối).',
     ],
     defaultTargetGrid: [
-      ['Hạng mục mục tiêu (HR)', 'Chỉ số nền', 'Mục tiêu Ngày 56', 'Mục tiêu Ngày 90', 'Ghi chú / Yêu cầu đầu ra'],
-      ['Định biên Ca 2 (3 kíp)', '29 CN + 4 QC (dự báo)', 'Đủ 32 CN + 5 QC', '100% đứng độc lập', 'Sát hạch bù NS-01, NS-02, NS-03, NS-05'],
+      ['Mốc Phiên / Chỉ số (HR)', 'Chỉ số nền', 'Mục tiêu Ngày 56', 'Mục tiêu Ngày 90', 'Điều kiện khóa & Đầu ra bắt buộc'],
+      ['Phiên 02 · Monthly Talk (2p)', 'Lịch học 17h–21h / định kiến', 'Phát biểu họp liên phòng', 'Khảo sát công bằng 100%', 'Cùng EHS dẫn dắt Monthly Talk 2p & gói hỗ trợ 60tr'],
+      ['Định biên Ca 2 (3 kíp)', '29 CN + 4 QC (dự báo)', 'Đủ 32 CN + 5 QC', '100% đứng độc lập', 'Sát hạch bù NS-01, NS-02, NS-03, NS-05 trước N56'],
       ['Bao phủ đa kỹ năng Ca 1', '16–19 / 30 CN', '≥ 25 / 30 CN', '30 / 30 CN', 'Xóa 280 phút dừng chờ người tại ST-04'],
-      ['Trần giờ làm thêm (OT)', 'Chưa kiểm soát', '≤ 40 giờ/người/tháng', '≤ 40 giờ/người/tháng', 'Đảm bảo luật lao động & công bằng tiếp cận ca tối'],
+      ['Trần giờ làm thêm (OT)', 'Chưa kiểm soát', '≤ 40 giờ/người/tháng', '≤ 40 giờ/người/tháng', 'Điều kiện VETO bắt buộc theo luật lao động'],
+      ['Phiên 04 · Training Demo', 'Kịch bản huấn luyện', 'Demo cùng EHS tại Pitching', 'Nghiệm thu đào tạo', 'Minh họa khảo sát nguyện vọng & quy trình huấn luyện mới'],
     ],
   },
   ehs: {
@@ -244,10 +252,12 @@ const INITIAL_DEPT_BRIEFS: Record<DeptKey, DeptBrief> = {
       'Gói ngân sách cứng An toàn & Công thái học: 140 triệu đồng — không được cắt giảm.',
     ],
     defaultTargetGrid: [
-      ['Hạng mục mục tiêu (EHS)', 'Chỉ số nền (26 ca)', 'Điều kiện trước tăng ca', 'Mục tiêu Ngày 90', 'Ghi chú / Yêu cầu đầu ra'],
-      ['Nghiệm thu 6 vụ Near-Miss', '6 vụ (NM-L3-01..06)', 'Khắc phục 6/6 điểm', '0 sự cố lặp lại', 'Khe kẹp 25mm ST-02 & chốt cửa 35mm ST-03'],
-      ['Công thái học & PPE', 'Khay 1.650mm / Găng M', 'Hạ <1.100mm / Găng S', 'Chuẩn hóa 100%', 'Giảm mỏi cơ ST-04 & tăng linh hoạt lắp gioăng ST-02'],
-      ['Ngân sách EHS bắt buộc', '140 triệu (cố định)', 'Nghiệm thu hiện trường', 'Không vượt ngân sách', 'Quyền phủ quyết nếu chưa đạt chuẩn an toàn'],
+      ['Mốc Phiên / Chỉ số (EHS)', 'Chỉ số nền (26 ca)', 'Điều kiện trước tăng ca', 'Mục tiêu Ngày 90', 'Điều kiện khóa & Đầu ra bắt buộc'],
+      ['Phiên 02 · Monthly Talk (2p)', 'Găng thừa 1,5cm / Khay 1,65m', 'Phát biểu họp liên phòng', 'Lắng nghe người đứng máy', 'Cùng HR dẫn dắt Monthly Talk 2p về thiết kế vừa vặn'],
+      ['Nghiệm thu 6 vụ Near-Miss', '6 vụ (NM-L3-01..06)', 'Khắc phục 6/6 điểm (100%)', '0 sự cố lặp lại', 'Khe kẹp 25mm ST-02 & chốt cửa 35mm ST-03 (Quyền VETO)'],
+      ['Công thái học & PPE', 'Khay 1.650mm / Găng M', 'Hạ 800–1.100mm / Găng S', 'Chuẩn hóa 100%', 'Giảm mỏi cơ ST-04 & tăng linh hoạt lắp gioăng ST-02'],
+      ['Ngân sách EHS bắt buộc', '140 triệu (cố định)', 'Nghiệm thu hiện trường', 'Không vượt ngân sách', 'Tuyệt đối không cắt giảm hạng mục an toàn'],
+      ['Phiên 04 · Training Demo', 'Huấn luyện an toàn & PPE', 'Demo cùng HR tại Pitching', '100% CN ký xác nhận', 'Thực hành đeo PPE đúng cỡ & quy trình LOTO'],
     ],
   },
   finance: {
@@ -284,10 +294,12 @@ const INITIAL_DEPT_BRIEFS: Record<DeptKey, DeptBrief> = {
       'Tổng chi phí toàn bộ sáng kiến + ca bổ sung tháng thứ 3 phải ≤ 986,6 triệu đồng.',
     ],
     defaultTargetGrid: [
-      ['Hạng mục mục tiêu (TC)', 'Chỉ số nền (26 ca)', 'Giới hạn ngân sách', 'Mục tiêu Ngày 90', 'Ghi chú / Yêu cầu đầu ra'],
-      ['Tổng Pool phê duyệt 90 ngày', 'Chi phí thử 1.701,6 tr', 'Trần 1.710,0 triệu', '≤ 1.710,0 triệu', 'Độc lập với 1.050 triệu đã cam kết trước'],
-      ['Khoản bắt buộc + Tăng ca', '630 tr + 93,4 tr', '723,4 triệu (cố định)', 'Bảo toàn 100%', 'Không cắt giảm 6 khoản bắt buộc'],
-      ['Quỹ khả dụng ghép giải pháp', '986,6 triệu', '≤ 986,6 triệu', 'ROI tối ưu (OEE ≥77,1%)', 'Bao gồm chi phí sáng kiến KT/QC + ca bổ sung'],
+      ['Mốc Phiên / Chỉ số (TC)', 'Chỉ số nền (26 ca)', 'Giới hạn ngân sách', 'Mục tiêu Ngày 90', 'Điều kiện khóa & Đầu ra bắt buộc'],
+      ['Phiên 01 (10p đầu) · Xác nhận PMO', 'Pool 1.710tr / 1.050tr cũ', 'Tách bạch 2 nguồn vốn', 'Khóa trần 1.710,0 tr', 'Xác nhận cấu trúc Pool với Ban Dự Án (PMO)'],
+      ['Tổng tổn thất chạy thử 26 ca', '1.701,6 tr (81,6tr lỗi)', 'Giảm mạnh chi phí lỗi', 'Tối ưu giá thành SP', 'Rework 56,4tr + Scrap 25,2tr + Vận hành 1.620tr'],
+      ['Khoản bắt buộc + Tăng ca chuẩn', '630 tr + 93,4 tr', '723,4 triệu (cố định)', 'Bảo toàn 100%', 'Không cắt giảm 6 khoản cứng & quỹ 104h tăng ca'],
+      ['Quỹ khả dụng ghép giải pháp', '986,6 triệu', '≤ 986,6 triệu', 'ROI tối ưu (OEE ≥77,1%)', 'Thẩm định dự toán KT/QC/EHS/HR + ca bổ sung tháng 3'],
+      ['Phiên 03–04 · Chốt trước phút 120', 'Kỷ luật giải ngân', 'Xác nhận trên Okway-OS', 'Trình BOD thông qua', 'Chỉ duyệt chi khi có bằng chứng OEE & đủ quân số HR'],
     ],
   },
   pmo: {
@@ -324,17 +336,18 @@ const INITIAL_DEPT_BRIEFS: Record<DeptKey, DeptBrief> = {
       'Bắt buộc kiểm soát đủ 4 chốt kiểm tra phương án (OEE & 40.000 SP, Trần 1.710tr, Đường găng 1 nhóm KTV, Đồng thuận VETO của EHS/QC/HR) trước phút 120.',
     ],
     defaultTargetGrid: [
-      ['Hạng mục điều phối (PMO)', 'Mốc kiểm soát', 'Tiêu chí nghiệm thu', 'Trạng thái mục tiêu', 'Ghi chú / Điều kiện khóa cổng'],
-      ['Chốt 1 · Hiệu suất & Sản lượng', 'Ngày 75 & Ngày 90', 'OEE ≥67% (N75) · ≥77,1% (N90)', '≥ 40.000 SP/tháng', 'Khớp cân đối ca chuẩn + ca bổ sung từ SX & HR'],
-      ['Chốt 2 · Kỷ luật Ngân sách', 'Trước phút 120', 'Tổng chi tự do ≤ 986,6 tr', '≤ 1.710,0 triệu', 'Xác nhận bởi Phòng Tài chính (TC)'],
-      ['Chốt 3 · Tiến độ Đường găng', '90 ngày triển khai', '01 nhóm KTV lắp đặt', 'Không chồng chéo dừng máy', 'Xác nhận thứ tự ưu tiên trạm bởi Kỹ thuật (KT)'],
-      ['Chốt 4 · Đồng thuận VETO', 'Trước phút 120', '3/3 phiếu chấp thuận', 'EHS + QC + HR thông qua', 'Đóng 6/6 Near-Miss, PPM ≤500, đủ 32 CN + 5 QC'],
+      ['Chốt Kiểm Tra / Phiên (PMO)', 'Mốc kiểm soát', 'Tiêu chí nghiệm thu', 'Mục tiêu bắt buộc', 'Phòng xác nhận & Điều kiện khóa'],
+      ['Phiên 01–02 · Điều phối Liên đới', 'Phút 10 & Phút 60', 'Khớp số liệu & 0 tính trùng', '100% Bảng Liên Đới', 'Chốt khung 1.710tr với TC; điều phối 1p/phòng + Monthly Talk'],
+      ['Chốt 1 · Hiệu suất & Sản lượng', 'Ngày 75 & Ngày 90', 'OEE ≥67% (N75) · ≥77,1% (N90)', '≥ 40.000 SP/tháng', 'Khớp cân đối ca chuẩn (52 ca) + ca bổ sung từ SX & HR'],
+      ['Chốt 2 · Kỷ luật Ngân sách', 'Trước phút 120', 'Tổng chi tự do ≤ 986,6 tr', '≤ 1.710,0 triệu', 'Bảo toàn 630tr cố định + 93,4tr tăng ca (TC xác nhận)'],
+      ['Chốt 3 · Tiến độ Đường găng', '90 ngày triển khai', '01 nhóm KTV lắp đặt', 'Không chồng chéo dừng máy', 'Thứ tự ưu tiên trạm lắp đặt khả thi (KT xác nhận)'],
+      ['Chốt 4 · Đồng thuận VETO', 'Trước phút 120', '3/3 phiếu chấp thuận', 'EHS + QC + HR thông qua', 'Đóng 6/6 Near-Miss, PPM ≤500, đủ 32 CN + 5 QC, OT ≤40h'],
     ],
   },
 }
 
-const WORKFLOW_STORAGE_KEY = 'we26_dept_workflows_v2'
-const TARGET_SHEETS_STORAGE_KEY = 'we26_dept_target_sheets_v2'
+const WORKFLOW_STORAGE_KEY = 'we26_dept_workflows_v3'
+const TARGET_SHEETS_STORAGE_KEY = 'we26_dept_target_sheets_v3'
 const COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
 
 export function ProjectsPage() {
@@ -540,7 +553,7 @@ export function ProjectsPage() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `WE26_TargetSheet_${brief.sheetId}.csv`
+    a.download = `WE26_MasterTargetSheet_${brief.sheetId}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -615,7 +628,7 @@ export function ProjectsPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Trung tâm Dự án &amp; Hồ Sơ Phòng Ban</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Workflow 150 phút (4 Phiên), Data Sheet tính toán công thức &amp; Target Sheet riêng từng đơn vị.
+            Workflow 150 phút (4 Phiên), Data Sheet tính toán công thức &amp; Master Target Sheet từng đơn vị.
           </p>
         </div>
         <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
@@ -678,7 +691,7 @@ export function ProjectsPage() {
               </div>
               <span className="text-[11px] font-semibold text-slate-500">
                 {isAdmin
-                  ? 'Chế độ Admin: Toàn quyền chỉnh sửa Workflow & Target Sheet'
+                  ? 'Chế độ Admin: Toàn quyền chỉnh sửa Workflow & Master Target Sheet'
                   : `Đơn vị của bạn: ${myDeptName || 'Chưa gán phòng'} (Chỉ xem Workflow & Target Sheet)`}
               </span>
             </div>
@@ -691,7 +704,7 @@ export function ProjectsPage() {
             )}
           </div>
 
-          {/* KHỐI 1: TÀI LIỆU HƯỚNG DẪN WORKFLOW 150 PHÚT */}
+          {/* KHỐI 1: TÀI LIỆU HƯỚNG DẪN WORKFLOW 150 PHÚT (4 PHIÊN) */}
           <article className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="space-y-1.5">
@@ -892,7 +905,7 @@ export function ProjectsPage() {
             preferredSheet={brief.sheetId}
           />
 
-          {/* KHỐI 3: TARGET SHEET RIÊNG CỦA PHÒNG BAN */}
+          {/* KHỐI 3: MASTER TARGET SHEET (CHỈ ADMIN ĐƯỢC SỬA) */}
           <section className="space-y-3 rounded-2xl border border-indigo-200 bg-white p-5 shadow-2xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -902,7 +915,7 @@ export function ProjectsPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-bold text-slate-900">
-                      Target Sheet Riêng — {brief.tabLabel}
+                      Master Target Sheet — {brief.tabLabel}
                     </h2>
                     <span
                       className={cx(
@@ -922,7 +935,7 @@ export function ProjectsPage() {
                     </span>
                   </div>
                   <p className="text-xs text-slate-500">
-                    Bảng giao chỉ tiêu &amp; đầu ra riêng của {brief.tabLabel}.{' '}
+                    Bảng lộ trình phiên &amp; chỉ tiêu nghiệm thu của {brief.tabLabel}.{' '}
                     {isAdmin
                       ? 'Nhấp vào ô bất kỳ hoặc dùng thanh fx để chỉnh sửa cấu trúc cột/dòng.'
                       : 'Chỉ Admin mới có quyền chỉnh sửa bảng chỉ tiêu này.'}
@@ -996,7 +1009,7 @@ export function ProjectsPage() {
                 placeholder={
                   isAdmin
                     ? 'Nhập nội dung ô rồi nhấn Enter...'
-                    : 'Chế độ chỉ xem (Chỉ Admin được chỉnh sửa Target Sheet)'
+                    : 'Chế độ chỉ xem (Chỉ Admin được chỉnh sửa Master Target Sheet)'
                 }
                 className="w-full bg-transparent text-xs text-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:text-slate-500"
               />
