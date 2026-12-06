@@ -94,7 +94,6 @@ const OUTLOOK_PREFIX = '__OUTLOOK_JSON__:'
 const REPLY_PREFIX = '__OUTLOOK_REPLY__:'
 const CHAT_PACKET_PREFIX = '__CHAT_PKT__:'
 
-// Upload thẳng 1 request vào bucket documents (tốc độ < 1s)
 async function uploadAttachmentToStorage(
   folder: string,
   file: File
@@ -114,7 +113,6 @@ async function uploadAttachmentToStorage(
   }
 }
 
-// Mở hoặc tải file đính kèm từ path đã lưu (tạo signed URL mới mỗi lần bấm)
 async function openStorageAttachment(storagePath?: string, fallbackUrl?: string, fileName?: string) {
   if (storagePath && storagePath.includes(':')) {
     const [bucket, ...rest] = storagePath.split(':')
@@ -184,9 +182,7 @@ export function ChatPage() {
 
   const currentRoomSlug = activeDmUser ? buildDmRoomId(myId, activeDmUser.id) : activeChannelId
 
-  // 1. Ánh xạ kênh thật trên Supabase & tải danh bạ thành viên
-    useEffect(() => {
-    // 1. Ánh xạ kênh thật trên Supabase & tải danh bạ thành viên
+  // 1. Ánh xạ kênh thật trên Supabase & tải danh bạ thành viên cho DM 1-1
   useEffect(() => {
     async function initChannelsAndMembers() {
       const [{ data: chRows }, rpcRes] = await Promise.all([
@@ -229,9 +225,13 @@ export function ChatPage() {
         setRecentDmUsers(list.slice(0, 3))
       }
     }
-    if (profile?.id) void initChannelsAndMembers()
+
+    if (profile?.id) {
+      void initChannelsAndMembers()
+    }
   }, [profile?.id, myId])
-  // 2. Đồng bộ Realtime + Polling dự phòng 15 giây (giảm tải cho 50 users đồng thời)
+
+  // 2. Đồng bộ Realtime + Polling dự phòng 15 giây
   useEffect(() => {
     if (!profile?.id) return
     void loadAllSyncedData()
@@ -363,7 +363,6 @@ export function ChatPage() {
   async function insertMessageRecord(targetChannelId: string, payloadText: string) {
     const channelVal = targetChannelId || 'general-factory'
 
-    // 1. Ghi theo schema chuẩn của bảng messages (channel_id, user_id, body)
     const { data, error } = await supabase
       .from('messages')
       .insert([{ channel_id: channelVal, user_id: myId, body: payloadText }])
@@ -372,7 +371,6 @@ export function ChatPage() {
 
     if (!error) return { data, error: null }
 
-    // 2. Dự phòng nếu bảng dùng cột content thay vì body (không dùng sender_id)
     const fallback = await supabase
       .from('messages')
       .insert([{ channel_id: channelVal, user_id: myId, content: payloadText }])
