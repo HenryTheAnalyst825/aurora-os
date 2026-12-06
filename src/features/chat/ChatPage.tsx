@@ -185,9 +185,9 @@ export function ChatPage() {
   const currentRoomSlug = activeDmUser ? buildDmRoomId(myId, activeDmUser.id) : activeChannelId
 
   // 1. Ánh xạ kênh thật trên Supabase & tải danh bạ thành viên
-  useEffect(() => {
+    useEffect(() => {
     async function initChannelsAndMembers() {
-      const [{ data: chRows }, { data: profRows, error: profErr }] = await Promise.all([
+      const [{ data: chRows }, { data: profRows }] = await Promise.all([
         supabase.from('channels').select('id, name'),
         supabase.from('profiles').select('*').order('full_name', { ascending: true }),
       ])
@@ -203,10 +203,6 @@ export function ChatPage() {
         setGeneralBusId(genId)
       }
 
-      if (profErr) {
-        console.error('Lỗi tải danh bạ:', profErr.message)
-      }
-
       if (profRows) {
         const list: MemberUser[] = (profRows as Record<string, unknown>[])
           .filter((u) => String(u.id) !== myId)
@@ -216,7 +212,7 @@ export function ChatPage() {
             employee_code: u.employee_code ? String(u.employee_code) : undefined,
             role: String(u.role || 'participant'),
             departments: {
-              name: String(u.department_name || u.department || 'Nhân sự dự án'),
+              name: String(u.department_name || u.department || 'Thành viên'),
             },
           }))
         setMembers(list)
