@@ -184,15 +184,12 @@ export function ChatPage() {
 
   const currentRoomSlug = activeDmUser ? buildDmRoomId(myId, activeDmUser.id) : activeChannelId
 
-  // 1. Ánh xạ kênh thật trên Supabase
+  // 1. Ánh xạ kênh thật trên Supabase & tải danh bạ thành viên
   useEffect(() => {
     async function initChannelsAndMembers() {
-      const [{ data: chRows }, { data: profRows }] = await Promise.all([
+      const [{ data: chRows }, { data: profRows, error: profErr }] = await Promise.all([
         supabase.from('channels').select('id, name'),
-        supabase
-          .from('profiles')
-          .select('id, full_name, employee_code, role, departments(name)')
-          .order('full_name', { ascending: true }),
+        supabase.from('profiles').select('*').order('full_name', { ascending: true }),
       ])
 
       if (chRows && chRows.length > 0) {
@@ -206,8 +203,22 @@ export function ChatPage() {
         setGeneralBusId(genId)
       }
 
+      if (profErr) {
+        console.error('Lỗi tải danh bạ:', profErr.message)
+      }
+
       if (profRows) {
-        const list = (profRows as unknown as MemberUser[]).filter((u) => u.id !== myId)
+        const list: MemberUser[] = (profRows as Record<string, unknown>[])
+          .filter((u) => String(u.id) !== myId)
+          .map((u) => ({
+            id: String(u.id),
+            full_name: String(u.full_name || u.email || 'Thành viên'),
+            employee_code: u.employee_code ? String(u.employee_code) : undefined,
+            role: String(u.role || 'participant'),
+            departments: {
+              name: String(u.department_name || u.department || 'Nhân sự dự án'),
+            },
+          }))
         setMembers(list)
         if (list.length > 0 && recentDmUsers.length === 0) {
           setRecentDmUsers(list.slice(0, 3))
@@ -216,7 +227,6 @@ export function ChatPage() {
     }
     if (profile?.id) void initChannelsAndMembers()
   }, [profile?.id, myId])
-
   // 2. Đồng bộ Realtime + Polling dự phòng 15 giây (giảm tải cho 50 users đồng thời)
   useEffect(() => {
     if (!profile?.id) return
@@ -246,7 +256,7 @@ export function ChatPage() {
     const { data } = await supabase
       .from('messages')
       .select('*')
-      .in('channel_id', Array.from(new Set([targetDbChannel, currentRoomSlug, MAIL_BUS])))
+      .in('channel_id', Array.from(new Set([targetDbChannel, currentRoomSlug, generalBusId, MAIL_BUS])))
       .order('created_at', { ascending: false })
       .limit(200)
 
