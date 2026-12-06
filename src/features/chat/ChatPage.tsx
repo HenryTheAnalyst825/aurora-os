@@ -186,10 +186,12 @@ export function ChatPage() {
 
   // 1. Ánh xạ kênh thật trên Supabase & tải danh bạ thành viên
     useEffect(() => {
+    // 1. Ánh xạ kênh thật trên Supabase & tải danh bạ thành viên
+  useEffect(() => {
     async function initChannelsAndMembers() {
-      const [{ data: chRows }, { data: profRows }] = await Promise.all([
+      const [{ data: chRows }, rpcRes] = await Promise.all([
         supabase.from('channels').select('id, name'),
-        supabase.from('profiles').select('*').order('full_name', { ascending: true }),
+        supabase.rpc('get_dm_directory'),
       ])
 
       if (chRows && chRows.length > 0) {
@@ -203,22 +205,28 @@ export function ChatPage() {
         setGeneralBusId(genId)
       }
 
-      if (profRows) {
-        const list: MemberUser[] = (profRows as Record<string, unknown>[])
-          .filter((u) => String(u.id) !== myId)
-          .map((u) => ({
-            id: String(u.id),
-            full_name: String(u.full_name || u.email || 'Thành viên'),
-            employee_code: u.employee_code ? String(u.employee_code) : undefined,
-            role: String(u.role || 'participant'),
-            departments: {
-              name: String(u.department_name || u.department || 'Thành viên'),
-            },
-          }))
-        setMembers(list)
-        if (list.length > 0 && recentDmUsers.length === 0) {
-          setRecentDmUsers(list.slice(0, 3))
-        }
+      let rawUsers: Record<string, unknown>[] = (rpcRes.data as Record<string, unknown>[]) ?? []
+
+      if (rpcRes.error || rawUsers.length === 0) {
+        const { data: fallbackRows } = await supabase.from('profiles').select('*')
+        if (fallbackRows) rawUsers = fallbackRows as Record<string, unknown>[]
+      }
+
+      const list: MemberUser[] = rawUsers
+        .filter((u) => String(u.id) !== myId)
+        .map((u) => ({
+          id: String(u.id),
+          full_name: String(u.full_name || u.email || u.employee_code || 'Thành viên'),
+          employee_code: u.employee_code ? String(u.employee_code) : undefined,
+          role: String(u.role || 'user'),
+          departments: {
+            name: String(u.department_name || u.department || 'Thành viên'),
+          },
+        }))
+
+      setMembers(list)
+      if (list.length > 0 && recentDmUsers.length === 0) {
+        setRecentDmUsers(list.slice(0, 3))
       }
     }
     if (profile?.id) void initChannelsAndMembers()
