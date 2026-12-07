@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
-  AlertTriangle, BarChart3, Columns3, FileText, Gamepad2, HelpCircle, KeyRound,
+  AlertTriangle, BarChart3, Columns3, Eye, FileText, Gamepad2, HelpCircle, KeyRound,
   LayoutDashboard, MessageSquare, Trophy, Users, type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthProvider'
@@ -67,9 +67,10 @@ function Sidebar({ groups, onNavigate }: { groups: Group[]; onNavigate?: () => v
 }
 
 export function Layout() {
-  const { profile } = useAuth()
+  const { profile, session } = useAuth()
   useRealtimeSync()
   const [open, setOpen] = useState(false)
+  const isDemo = session?.user?.email === 'demo@aurora-os.com'
   const groups = profile?.role === 'admin' ? [...GROUPS, ADMIN_GROUP] : GROUPS
 
   return (
@@ -88,6 +89,14 @@ export function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setOpen(true)} />
         <ProjectTimerBar />
+        {isDemo && (
+          <div className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">
+            <Eye size={14} className="shrink-0 text-amber-700" />
+            <span>
+              <strong>Portfolio Demo Mode (View-Only):</strong> Bạn đang xem toàn bộ dữ liệu của 7 đơn vị ở chế độ chỉ đọc.
+            </span>
+          </div>
+        )}
         <main className="flex-1 p-4 md:p-6">
           <Outlet />
         </main>

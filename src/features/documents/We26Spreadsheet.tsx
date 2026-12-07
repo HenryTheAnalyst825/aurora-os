@@ -275,15 +275,18 @@ function formatDisplay(val: string | number, sheetId: SheetId, rIdx: number, cId
 
 export function We26Spreadsheet({
   isAdmin = false,
+  canViewAll = false,
   userDeptName = '',
   preferredSheet,
 }: {
   isAdmin?: boolean
+  canViewAll?: boolean
   userDeptName?: string
   preferredSheet?: SheetId
 }) {
+  // Kiểm tra quyền truy cập từng tab theo phòng ban
   function canAccessSheet(id: SheetId): boolean {
-    if (isAdmin || INITIAL_SHEETS[id].isSharedAll) return true
+    if (isAdmin || canViewAll || id === 'OEE_Sandbox') return true
     const lowerDept = userDeptName.toLowerCase()
     if (!lowerDept) return false
     return INITIAL_SHEETS[id].deptKeywords.some((kw) => lowerDept.includes(kw))
@@ -291,12 +294,11 @@ export function We26Spreadsheet({
 
   const defaultTab = useMemo<SheetId>(() => {
     if (preferredSheet && canAccessSheet(preferredSheet)) return preferredSheet
-    const deptTab = (Object.keys(INITIAL_SHEETS) as SheetId[]).find(
-      (id) => !INITIAL_SHEETS[id].isSharedAll && canAccessSheet(id)
+    const found = (Object.keys(INITIAL_SHEETS) as SheetId[]).find(
+      (id) => id !== 'OEE_Sandbox' && canAccessSheet(id)
     )
-    return deptTab ?? '00_TongQuan_DuAn'
-  }, [preferredSheet, isAdmin, userDeptName])
-
+    return found ?? 'OEE_Sandbox'
+  }, [preferredSheet, isAdmin, canViewAll, userDeptName])
   const [sheets, setSheets] = useState<Record<SheetId, string[][]>>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY)

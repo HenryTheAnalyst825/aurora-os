@@ -351,9 +351,11 @@ const TARGET_SHEETS_STORAGE_KEY = 'we26_dept_target_sheets_v3'
 const COLS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
 
 export function ProjectsPage() {
-  const { profile } = useAuth()
+  const { profile, session } = useAuth()
   const qc = useQueryClient()
   const isAdmin = profile?.role === 'admin'
+  const isDemo = session?.user?.email === 'demo@aurora-os.com'
+  const canViewAllDepts = isAdmin || isDemo
   const myDeptId = useMyDepartmentId().data ?? null
   const myDeptName = profile?.departments?.name ?? ''
 
@@ -361,7 +363,7 @@ export function ProjectsPage() {
   const paramDept = searchParams.get('dept') as DeptKey | null
 
   function canAccessDept(key: DeptKey): boolean {
-    if (isAdmin) return true
+    if (canViewAllDepts) return true
     const lower = myDeptName.toLowerCase()
     if (!lower) return false
     return INITIAL_DEPT_BRIEFS[key].matchKeywords.some((kw) => lower.includes(kw))
@@ -371,7 +373,7 @@ export function ProjectsPage() {
     if (paramDept && INITIAL_DEPT_BRIEFS[paramDept] && canAccessDept(paramDept)) return paramDept
     const found = (Object.keys(INITIAL_DEPT_BRIEFS) as DeptKey[]).find((k) => canAccessDept(k))
     return found ?? 'production'
-  }, [paramDept, isAdmin, myDeptName])
+  }, [paramDept, canViewAllDepts, myDeptName])
 
   const [activeTab, setActiveTab] = useState<'briefs' | 'projects'>('briefs')
   const [activeDept, setActiveDept] = useState<DeptKey>(defaultDept)
@@ -899,12 +901,13 @@ export function ProjectsPage() {
           </article>
 
           {/* KHỐI 2: DATA SHEET & CÔNG THỨC EXCEL TRỰC TIẾP */}
+          {/* KHỐI 2: DATA SHEET & CÔNG THỨC EXCEL TRỰC TIẾP */}
           <We26Spreadsheet
             isAdmin={isAdmin}
+            canViewAll={canViewAllDepts}
             userDeptName={myDeptName}
             preferredSheet={brief.sheetId}
           />
-
           {/* KHỐI 3: MASTER TARGET SHEET (CHỈ ADMIN ĐƯỢC SỬA) */}
           <section className="space-y-3 rounded-2xl border border-indigo-200 bg-white p-5 shadow-2xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
