@@ -48,39 +48,7 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
 
   if (session) return <Navigate to="/" replace />
-// Thêm hàm này bên dưới hàm onSubmit trong LoginPage():
-async function loginAsDemo() {
-  setBusy(true)
-  setError('')
-  try {
-    const { error: signInErr } = await supabase.auth.signInWithPassword({
-      email: 'demo@aurora-os.com',
-      password: 'AuroraDemo2026',
-    })
-    if (signInErr) {
-      setError('Không thể kết nối tài khoản Demo lúc này. Vui lòng thử lại.')
-    }
-  } catch {
-    setError('Có lỗi kết nối. Vui lòng thử lại.')
-  } finally {
-    setBusy(false)
-  }
-}
 
-// Thêm khối nút bấm này ngay dưới <Submit busy={busy}>Đăng nhập</Submit>:
-<div className="mt-4 border-t border-slate-200 pt-4">
-  <button
-    type="button"
-    disabled={busy}
-    onClick={loginAsDemo}
-    className="min-h-11 w-full rounded-md bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-  >
-    👀 Try Live Demo (1-Click View-Only)
-  </button>
-  <p className="mt-1.5 text-center text-xs text-slate-500">
-    Vào thẳng không gian 7 đơn vị ở chế độ chỉ xem — không cần đăng ký
-  </p>
-</div>
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -90,7 +58,6 @@ async function loginAsDemo() {
       const raw = identifier.trim()
       let loginEmail = raw
 
-      // Nếu người dùng nhập Mã nhân viên (không có dấu @), tra cứu email qua RPC
       if (!raw.includes('@')) {
         const { data, error: rpcErr } = await supabase.rpc('resolve_login_identifier', {
           p_identifier: raw,
@@ -109,6 +76,24 @@ async function loginAsDemo() {
       })
       if (signInErr) {
         setError('Email / Mã nhân viên hoặc mật khẩu không đúng')
+      }
+    } catch {
+      setError('Có lỗi kết nối. Vui lòng thử lại.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function loginAsDemo() {
+    setBusy(true)
+    setError('')
+    try {
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: 'demo@aurora-os.com',
+        password: 'AuroraDemo2026',
+      })
+      if (signInErr) {
+        setError('Chưa kích hoạt tài khoản demo@aurora-os.com trên hệ thống. Hãy tạo tài khoản này trước nhé!')
       }
     } catch {
       setError('Có lỗi kết nối. Vui lòng thử lại.')
@@ -154,6 +139,20 @@ async function loginAsDemo() {
         {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
         <Submit busy={busy}>Đăng nhập</Submit>
       </form>
+
+      <div className="mt-4 border-t border-slate-200 pt-4">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={loginAsDemo}
+          className="min-h-11 w-full rounded-md bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+        >
+          👀 Try Live Demo (1-Click View-Only)
+        </button>
+        <p className="mt-1.5 text-center text-xs text-slate-500">
+          Vào thẳng không gian 7 đơn vị ở chế độ chỉ xem — không cần đăng ký
+        </p>
+      </div>
     </Shell>
   )
 }
@@ -175,10 +174,8 @@ export function RegisterPage() {
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
 
-  // Chỉ tự động chuyển về "/" nếu đã đăng nhập sẵn từ trước
   if (session && !busy && !info) return <Navigate to="/" replace />
 
-  // Bước 1: Kiểm tra Gmail trong danh sách khách mời từ Google Form
   async function onCheckEmailSubmit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -215,8 +212,6 @@ export function RegisterPage() {
     }
   }
 
-  // Bước 2: Tạo mật khẩu & tự động gán Phòng ban + Mã nhân viên
-  // Bước 2: Tạo mật khẩu (Trigger handle_new_user tự động gán Phòng ban & Mã nhân viên)
   async function onCreateAccountSubmit(e: FormEvent) {
     e.preventDefault()
     if (!verifiedGuest) return
@@ -248,11 +243,25 @@ export function RegisterPage() {
         return
       }
 
+      if (!signUpData.user) {
+        setError('Không khởi tạo được tài khoản. Vui lòng thử lại.')
+        setBusy(false)
+        return
+      }
+
+      const { data: claimData, error: claimErr } = await supabase.rpc('claim_guest_invite', {
+        p_user_id: signUpData.user.id,
+        p_email: cleanEmail,
+      })
+      if (claimErr) throw claimErr
+
       if (signUpData.session) {
         await refreshProfile()
         navigate('/', { replace: true })
       } else {
-        setInfo('Kích hoạt thành công! Hãy kiểm tra email xác nhận (nếu có) và đăng nhập ngay.')
+        setInfo(
+          `Kích hoạt thành công! Mã nhân viên của bạn là ${claimData?.employee_code ?? ''}. Hãy xác nhận email (nếu có) và đăng nhập ngay.`
+        )
       }
     } catch (err) {
       setError((err as { message?: string })?.message ?? 'Đăng ký thất bại. Vui lòng thử lại.')
