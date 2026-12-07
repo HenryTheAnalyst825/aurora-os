@@ -48,7 +48,39 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
 
   if (session) return <Navigate to="/" replace />
+// Thêm hàm này bên dưới hàm onSubmit trong LoginPage():
+async function loginAsDemo() {
+  setBusy(true)
+  setError('')
+  try {
+    const { error: signInErr } = await supabase.auth.signInWithPassword({
+      email: 'demo@aurora-os.com',
+      password: 'AuroraDemo2026',
+    })
+    if (signInErr) {
+      setError('Không thể kết nối tài khoản Demo lúc này. Vui lòng thử lại.')
+    }
+  } catch {
+    setError('Có lỗi kết nối. Vui lòng thử lại.')
+  } finally {
+    setBusy(false)
+  }
+}
 
+// Thêm khối nút bấm này ngay dưới <Submit busy={busy}>Đăng nhập</Submit>:
+<div className="mt-4 border-t border-slate-200 pt-4">
+  <button
+    type="button"
+    disabled={busy}
+    onClick={loginAsDemo}
+    className="min-h-11 w-full rounded-md bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+  >
+    👀 Try Live Demo (1-Click View-Only)
+  </button>
+  <p className="mt-1.5 text-center text-xs text-slate-500">
+    Vào thẳng không gian 7 đơn vị ở chế độ chỉ xem — không cần đăng ký
+  </p>
+</div>
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
