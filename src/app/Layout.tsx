@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
   AlertTriangle, BarChart3, Columns3, Eye, FileText, Gamepad2, HelpCircle, KeyRound,
-  LayoutDashboard, MessageSquare, Trophy, Users, type LucideIcon,
+  LayoutDashboard, MessageSquare, Users, type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthProvider'
 import { useNewDocsCount } from '../features/documents/hooks'
@@ -22,7 +22,6 @@ const GROUPS: Group[] = [
   { title: 'Game & Thưởng', items: [
     { to: '/games', label: 'Game', icon: Gamepad2 },
     { to: '/quiz', label: 'Quiz', icon: HelpCircle },
-
   ] },
   { title: 'Vận hành', items: [
     { to: '/support', label: 'Hỗ trợ', icon: AlertTriangle },
@@ -98,15 +97,6 @@ export function Layout() {
           </div>
         )}
         <main className="flex-1 p-4 md:p-6">
-          const { profile, session } = useAuth()
-const isDemo = session?.user?.email === 'demo@aurora-os.com'
-
-// Đặt ngay phía trên <main className="flex-1 p-4 md:p-6">:
-{isDemo && (
-  <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">
-    👀 <strong>Portfolio Demo Mode (View-Only):</strong> Bạn đang xem toàn bộ dữ liệu của 6 phòng ban &amp; Ban Dự Án PMO ở chế độ chỉ đọc.
-  </div>
-)}
           <Outlet />
         </main>
       </div>
