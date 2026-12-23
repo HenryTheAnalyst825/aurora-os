@@ -5,7 +5,6 @@ import { ForgotPage, ResetPage } from '../features/auth/PasswordPages'
 import { ProfilePage } from '../features/auth/ProfilePage'
 import { GamePlay } from '../features/games/GamePlay'
 import { GamesHub } from '../features/games/GamesHub'
-import { LeaderboardPage } from '../features/games/LeaderboardPage'
 import { DocumentsPage } from '../features/documents/DocumentsPage'
 import { ChatPage } from '../features/chat/ChatPage'
 import { BoardPage } from '../features/tasks/BoardPage'
@@ -42,7 +41,6 @@ export const router = createBrowserRouter([
           { path: 'profile', element: <ProfilePage /> },
           { path: 'games', element: <GamesHub /> },
           { path: 'games/:gameKey', element: <GamePlay /> },
-          { path: 'leaderboard', element: <LeaderboardPage /> },
           { path: 'documents', element: <DocumentsPage /> },
           { path: 'docs', element: <DocumentsPage /> },
           // Quizgame
